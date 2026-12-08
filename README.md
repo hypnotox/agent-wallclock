@@ -37,7 +37,7 @@ Answer `y` to add the marketplace, then choose a scope. From a shell:
 claude plugin install agent-wallclock --marketplace hypnotox/agent-wallclock
 ```
 
-Under managed settings or a Team or Enterprise login, Claude Code skips the hook that times tool calls for user-installed plugins; background jobs and the turn report still work.
+Under managed settings or a Team or Enterprise login, Claude Code skips the hooks that time tool calls and background launches for user-installed plugins; only the turn report still works there.
 
 ## Development
 

@@ -6,7 +6,7 @@ import { type BatchSlot, callNote, isShown, jobNote, parseTaskNotification, turn
 const LAST_TURN = { plugin: 'agent-wallclock', key: 'lastTurn' } as const
 
 // Prompt origins that a person sent; every other origin starts an automatic turn.
-const PERSON = new Set(['composer', 'bridge', 'sdk'])
+const PERSON = new Set(['composer', 'bridge', 'sdk', 'slack-ping', 'channel'])
 
 // Tools whose result already shows the agent its duration.
 const SELF_TIMED = new Set(['Agent'])
@@ -34,14 +34,28 @@ async function noteFor($: EngineInterface, e: FinishedCall): Promise<string | un
 }
 
 export const register: Register = on => {
-  // Background jobs do not outlive the process, so their start times live in memory.
+  // Background jobs do not outlive the process, so their times live in memory,
+  // keyed by the id of the call that launched them.
   const launches = new Map<string, number>()
+  const finishes = new Map<string, number>()
+
+  // A task's notification is queued when the task ends and delivered later: when the
+  // session goes idle, or when a running tool returns. The first queue record is the end.
+  on('session.append', { door: 'queue' }, async ($, e, next) => {
+    const blocks = typeof e.message.content === 'string' ? [{ type: 'text', text: e.message.content }] : e.message.content
+    const text = blocks.flatMap(block => (block.type === 'text' ? [block.text] : [])).join('')
+    for (const job of parseTaskNotification(text)) {
+      if (launches.has(job.toolUseId) && !finishes.has(job.toolUseId)) finishes.set(job.toolUseId, await $.clock.now())
+    }
+    return next(e)
+  })
 
   on('classic.PostToolUse', async ($, e, next) => {
     const result = await next(e)
     const response = e.tool_response as { backgroundTaskId?: unknown } | undefined
     if (typeof response?.backgroundTaskId === 'string') {
-      launches.set(e.tool_use_id, await $.clock.now())
+      // A command moved to the background after it started ran in the foreground first.
+      launches.set(e.tool_use_id, (await $.clock.now()) - (e.duration_ms ?? 0))
       return result
     }
     const note = await noteFor($, e)
@@ -74,8 +88,11 @@ export const register: Register = on => {
     if (e.origin.kind === 'task-notification') {
       for (const job of parseTaskNotification(e.text)) {
         const startedAt = launches.get(job.toolUseId)
+        const endedAt = finishes.get(job.toolUseId) ?? now
         launches.delete(job.toolUseId)
-        if (startedAt !== undefined && !job.showsDuration && isShown(now - startedAt)) notes.push(jobNote(job.taskId, now - startedAt))
+        finishes.delete(job.toolUseId)
+        if (startedAt === undefined || job.showsDuration || !isShown(endedAt - startedAt)) continue
+        notes.push(jobNote(job.taskId, endedAt - startedAt))
       }
     }
     return notes.length ? next({ ...e, context: [...(e.context ?? []), ...notes] }) : next(e)
