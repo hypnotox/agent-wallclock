@@ -86,7 +86,7 @@ A turn runs from the prompt that starts it until the harness stops and waits, wh
 - After a resume, report from state the adapter stored, keyed by session; omit the report when that state is missing. Do not rebuild it from in-memory state that a restart lost.
 - Prompts from a parent agent to its subagent count as automatic.
 
-When one prompt carries both a turn report and job notes, as when a background completion starts a turn, the turn report comes first and each annotation sits on its own line.
+When one prompt carries both job notes and a turn report, as when a background completion starts a turn, the job notes come first and the turn report last, each on its own line.
 
 ## Measuring
 
