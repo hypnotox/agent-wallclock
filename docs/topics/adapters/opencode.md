@@ -27,3 +27,11 @@ Background shells and every subagent return at once. Completion arrives as a sto
 ## Built-in timings
 
 None visible to the model. The shell's `wallTimeSeconds` is structured output the model does not see in direct calls.
+
+## Unverified
+
+- Whether a plugin can subscribe to `permission.*` events. If not, the adapter cannot tell whether a call waited on approval, and this topic must record that deviation.
+- Where a `ctx.session.synthetic` message lands when added from the `session.prompt` hook, and after a `<background-result>` message.
+- Which event reveals a background completion.
+- How to tell a typed prompt from an automatic one, and a steering prompt from one that starts a turn.
+- Whether `ctx.storage` persists per-session state across restarts.

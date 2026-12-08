@@ -34,3 +34,13 @@ Tool hooks fire inside subagents (`agentId`), and their context lands only in th
 ## Caveats
 
 Under managed settings or a Team/Enterprise login, the `sec-default` guard skips some hooks of user-installed mods (`classic.*`, `prompt.attachment`, some `session.append` doors). `tool.run`, `prompt.submit`, and `turn.*` are not affected.
+
+## Unverified
+
+- Whether a mod's `tool.run` context is stored and replayed byte for byte on resume.
+- Whether `tool.run` can change the result's content, which the contract prefers over a separate note.
+- Whether returning `{ ...result, context }` keeps what a tool sends beside its result, and what wrapping every tool costs in practice. If the cost is real, limit the matcher or fall back to PostToolUse command hooks.
+- How a mod learns a call's position in its batch.
+- What `prompt.submit` shows for a prompt typed mid-turn (`e.turnId` is set then, per the types) and for a parent's prompt to a subagent.
+- Whether background shell notifications already show a duration to the model.
+- Where the mod persists per-session state so the turn report survives a restart.

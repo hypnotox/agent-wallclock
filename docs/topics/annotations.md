@@ -16,7 +16,7 @@ Every adapter shows the agent the same facts in the same format. Adapters share 
 | Claude Code | yes, separate note | yes | yes |
 | OpenCode | yes, inside the result | yes | yes |
 | omp | yes, inside the result | yes | yes |
-| Codex | no: built-in `Wall time` | yes | yes |
+| Codex | no: built-in `Wall time` on most tools | yes | yes |
 | Antigravity | no | no: built-in `Duration` | yes |
 
 ## What the agent sees
@@ -27,8 +27,8 @@ Every adapter shows the agent the same facts in the same format. Adapters share 
 | Tool call, separate note, alone in its batch | `[3.2s]` |
 | Tool call, separate note, batch of several | `[2: Bash 5m32s]` |
 | Approval wait included in the time | `[3m12s incl. approval]`, or `[2: Bash 3m12s incl. approval]` |
-| Background job completed | `[background job: 11m20s]` |
-| Several jobs, or a note apart from its completion | `[background job bx7k2: 11m20s]` |
+| Background job completed | `[background job bx7k2: 11m20s]` |
+| Several jobs in one note | `[background job bx7k2: 11m20s, background job q3m8a: 4m02s]` |
 | Prompt typed by the user that starts a turn | `[previous turn: 12m04s; user replied after 3h10m]` |
 | Automatic prompt that starts a turn | `[previous turn: 10m02s]` |
 
@@ -50,7 +50,8 @@ Every adapter's formatter must pass these vectors in a unit test:
 
 | Input (ms) | Output |
 |---|---|
-| 1999 | not shown (below threshold) |
+| 0 | `0.0s` |
+| 1999 | `1.9s` |
 | 2000 | `2.0s` |
 | 9999 | `9.9s` |
 | 10000 | `10s` |
@@ -61,7 +62,7 @@ Every adapter's formatter must pass these vectors in a unit test:
 | 86399999 | `23h59m` |
 | 86400000 | `1d00h` |
 
-The threshold applies to tool calls and background jobs only; the turn report formats any value, including `0.4s`.
+The formatter formats any value; the 2 s threshold is a separate check that applies to tool calls and background jobs only. A negative duration, from a clock that jumped backwards, counts as 0.
 
 ### Labels for parallel calls
 
@@ -73,17 +74,19 @@ An annotation inside the tool result needs no label. A separate note carries a l
 
 ### Background jobs
 
-A background job is any work that returns at once and reports completion later: a backgrounded command, or a subagent that runs in the background. The job ID is the identifier the harness's completion message shows to the agent. Include it whenever the note does not sit directly with a single completion.
+A background job is any work that returns at once and reports completion later: a backgrounded command, or a subagent that runs in the background. The job ID is the identifier the harness's completion message shows to the agent, and every job note carries it, because notes and completions do not sit together the same way in every harness.
 
 ### Turns
 
 A turn runs from the prompt that starts it until the harness stops and waits, whether for the user, a background job, or another agent.
 
 - Every prompt that starts a turn carries the report for the turn immediately before it: its duration, and for a prompt typed by the user also the time from that turn's end to the prompt.
-- A prompt typed while a turn runs (steering) starts no turn and gets no report.
+- A prompt that arrives while a turn runs, typed (steering) or automatic, starts no turn and gets no report.
 - The first prompt of a session gets no report.
 - After a resume, report from state the adapter stored, keyed by session; omit the report when that state is missing. Do not rebuild it from in-memory state that a restart lost.
 - Prompts from a parent agent to its subagent count as automatic.
+
+When one prompt carries both a turn report and job notes, as when a background completion starts a turn, the turn report comes first and each annotation sits on its own line.
 
 ## Measuring
 
@@ -99,22 +102,26 @@ A turn runs from the prompt that starts it until the harness stops and waits, wh
 The model's KV cache must survive every annotation:
 
 - Only append. Never rewrite earlier content and never keep a running block in the system prompt.
-- Prefer putting the annotation inside the new tool result, on its own line at the end, or at the start where the harness truncates long results from the end. Otherwise use a stored note directly after the result or its batch, or as close after the call as the harness allows.
+- Prefer putting the annotation inside the new tool result. Otherwise use a stored note directly after the result or its batch, or as close after the call as the harness allows.
+- Inside a result, the annotation is its own line. At the end, append `\n` and the annotation, omitting the `\n` when the text already ends with one. At the start, used where the harness truncates long results from the end, put the annotation and `\n` before the text. A result with several content parts gets it in its last text part (at the end) or first text part (at the start), or in a new text part when it has none.
 - Put the turn report in stored context that accompanies the prompt. Do not edit the text of the user's prompt where the harness offers a separate stored context or message.
 - Compute an annotation once and let the harness store it. Do not use hooks that rebuild the context on every request, because their output is not stored.
 
 ## Adapter checklist
 
-Each adapter must pass every case that its coverage includes, in a real session of its harness, and record the results with the date and harness version in its topic. Use a threshold-crossing command such as `sleep 3`.
+Each adapter must pass every case that applies to its coverage, in a real session of its harness, and record the results with the date and harness version in its topic. Each adapter topic names its test tools: a slow tool the harness does not already time, which can be made to run a chosen number of seconds, and a background command long enough to actually go to the background.
 
-1. A call under 2 s gets no annotation.
-2. A single 3 s call gets `[3.0s]` or more, in its specified place.
-3. A batch of three calls issued in this order: a fast `Read`, a 3 s `Bash`, a 3 s call to a different slow tool. Separate-note adapters label exactly the second and third calls with positions `2` and `3` and their tool names. In-result adapters put an unlabeled annotation in the second and third results.
-4. A 3 s call that fails (for example `sleep 3; exit 1`) is annotated, unless the harness gives no hook for that failure; then the topic says so.
-5. A call that waits at least 10 s on an approval prompt reports the tool's own time without the wait, or carries `incl. approval`.
-6. A 3 s background command gets no annotation at launch, and its completion carries its full duration, unless the harness already shows it.
-7. A tool the harness already times gets no annotation.
-8. Turn reports: the first prompt of a session gets none; after a turn, a typed prompt gets the duration and reply delay of that turn; an automatic prompt after a background completion gets the duration of the turn that waited; a steering prompt typed mid-turn gets none.
-9. After quitting and resuming the session, the first typed prompt gets a correct turn report (or none, as specified), and the stored annotations of earlier turns are byte-identical in the harness's session file before and after the resume.
-10. A subagent's 3 s call is annotated in the subagent's context and not in the parent's.
-11. Overhead: the median added latency per tool call over 20 fast calls, against the same session without the adapter, is recorded.
+| # | Case | Applies to |
+|---|---|---|
+| 1 | A call under 2 s gets no annotation. | all |
+| 2 | A single slow call of 3 s gets an annotation of at least `3.0s` and under `4.0s`, in its specified place. | tool calls |
+| 3 | A batch of three calls in this order: a fast call, a slow call of 4 s, and a slow call of 3 s to a different tool. Separate-note adapters label exactly the second and third calls, as `2: <tool> 4.…s` and `3: <tool> 3.…s`. In-result adapters annotate the second and third results without labels. | tool calls |
+| 4 | A slow call of 3 s that fails is annotated. Where the harness gives no hook for that failure, the topic says so. | tool calls |
+| 5 | A slow call of 3 s that first waits at least 10 s on an approval prompt reports under `4.0s` where the harness allows excluding the wait, and otherwise reports the total with `incl. approval`, or follows the deviation its topic records. | tool calls |
+| 6 | A background command gets no annotation at launch, and its completion carries a note with its job ID and its full duration, unless the harness already shows the full duration. | background jobs |
+| 7 | A tool the harness already times gets no annotation. | all |
+| 8 | The first prompt of a session gets no report. After a turn, a typed prompt gets that turn's duration and the reply delay. After a background completion, the automatic prompt gets the duration of the turn that waited and no reply delay. A prompt typed mid-turn gets none. Turn durations agree within 1 s with the harness's own record of the turn, where it has one. | turn report |
+| 9 | After quitting and resuming the session, the first typed prompt gets the correct turn report, and stored annotations of earlier turns are byte-identical in the harness's session storage before and after the resume. With the adapter's stored state deleted before resuming, it gets no report. | all |
+| 10 | A subagent's slow call of 3 s is annotated in the subagent's context and not in the parent's. | tool calls |
+
+Also measure and record the median added latency per tool call over 20 fast calls, against the same session without the adapter. This is a measurement, not a pass/fail case.

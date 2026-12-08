@@ -26,4 +26,12 @@ Bash appends `[took X.XXs]` from 1 s up, excluding approval; do not annotate bas
 
 ## Background jobs
 
-Async bash returns at once. Completion arrives as a custom `async-result` message with `details.jobs[].durationMs`, which the template text does not show. No hook rewrites it before storage, so reporting the duration needs a separate message.
+Async bash returns at once. Completion arrives as a custom `async-result` message with `details.jobs[].durationMs`, which the template text does not show. No hook rewrites it before storage, so reporting the duration needs a separate message, possibly via `pi.sendMessage`.
+
+## Unverified
+
+- Which event reveals an `async-result` completion, and whether `pi.sendMessage` can place the note after it without starting a turn.
+- Whether the `before_agent_start` message is stored like other custom messages.
+- How to tell a typed prompt from an automatic one and from a prompt that arrives mid-turn.
+- The ordering of `tool_execution_start` and `tool_result` at runtime.
+- Where to persist per-session state; `pi.appendEntry` custom entries are stored but never sent to the model.
