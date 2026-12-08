@@ -35,7 +35,35 @@ Tool hooks fire inside subagents (`agentId` on `tool.run`, `agent_id` on classic
 
 Under managed settings or a Team/Enterprise login, the `sec-default` guard skips some hooks of user-installed mods: `classic.*`, `prompt.attachment`, and some `session.append` doors. `tool.run`, `turn.*`, and `prompt.submit` are not affected.
 
+## Implementation
+
+The plugin lives in `adapters/claude-code/`; the repository's `.claude-plugin/marketplace.json` lists it for `/plugin install`.
+
+- `hooks/format.ts` holds the contract's text, with unit tests for the duration vectors (`claude plugin test adapters/claude-code`).
+- `classic.PostToolUse` and `classic.PostToolUseFailure` annotate calls from `duration_ms`. The `Agent` tool is skipped because its result already shows `duration_ms`. A call whose response has `backgroundTaskId` is recorded as a background launch instead.
+- A call's batch position comes from `$.session.messages({ as: 'api', last: 20 })`, read only for calls at or above the threshold. The API view keeps a model message whole; the transcript view splits parallel calls into one row each, which hides the batch.
+- `turn.complete` of the main loop stores `{ durationMs, endedAt }` with `$.state.set(..., { lasts: 'transcript' })`, so a resume brings it back and `/clear` starts without it.
+- `prompt.submit` adds the turn report unless `e.turnId` is set, and for `task-notification` prompts the job notes of background shells it saw launch. Prompts from `composer`, `bridge`, and `sdk` count as sent by a person, so Paseo and other SDK hosts get the reply delay too.
+
+## Checklist results
+
+Claude Code 2.1.339, 2026-12-09, headless `claude -p --model haiku --plugin-dir adapters/claude-code`. Test tools: Bash `sleep N`, and `sleep` from a stdio MCP test server whose `approve` tool, used as `--permission-prompt-tool`, waits 10 s before allowing.
+
+| # | Result |
+|---|---|
+| 1 | Pass: `echo fast` got no note. |
+| 2 | Pass: `sleep 3` got `[3.0s]`. |
+| 3 | Pass: Read, Bash `sleep 4`, and MCP `sleep` 3 s in one message got `[2: Bash 4.0s]` and `[3: mcp__wc__sleep 3.0s]`. |
+| 4 | Pass: `sleep 3; exit 1` got `[3.0s]` through PostToolUseFailure. |
+| 5 | Pass: with a 10 s approval in `--permission-mode default`, the session took 14.8 s and the note was `[3.0s]`. |
+| 6 | Pass: a background `sleep 6` got no note at launch; its notification prompt got `[background job bb64nu1lx: 6.0s]`. |
+| 7 | Pass: the foreground `Agent` call got no note. |
+| 8 | Pass: the first prompt got none; the notification prompt got `[previous turn: 1.9s]` before the job note; a typed prompt after resume got `[previous turn: 0.7s; user replied after 5.7s]`; a prompt streamed in mid-turn was absorbed into the turn (`absorbed_mid_turn`) and got none. Durations come from `turn.complete`, the harness's own record. |
+| 9 | Pass: after `--resume`, the transcript's earlier lines were byte-identical and the typed prompt got the report from kept state. The deleted-state case does not arise separately: the state is kept in the transcript itself, and `/clear` starts without it (doc-stated, not run). |
+| 10 | Pass: a subagent's `sleep 3` got `[3.0s]` in its own transcript only. A subagent's prompt raised no `prompt.submit` and got no turn report, even with a stored main-loop turn. |
+
+Overhead: the debug log's `classic.PostToolUse settled in` times over 20 fast calls had a median of 0.8 ms and a maximum of 2.4 ms, worker hop included.
+
 ## Unverified
 
-- Whether `turn.step` always resolves before a call of 2 s or more finishes, when calls start while the response still streams.
-- What `prompt.submit` shows for a parent's prompt to a subagent.
+- Behavior under the `sec-default` guard, where per-call notes are expected to stop.

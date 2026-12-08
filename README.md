@@ -1,0 +1,54 @@
+# agent-wallclock
+
+Coding agents have no sense of elapsed time. agent-wallclock adds short, factual timings to the agent's context: how long a slow tool call took, how long a background job ran, and at the start of each turn how long the previous turn took and how long you took to reply.
+
+```text
+[3.2s]
+[2: Bash 5m32s]
+[background job bx7k2: 11m20s]
+[previous turn: 12m04s; user replied after 3h10m]
+```
+
+Annotations are only appended and are stored by the harness, so they never invalidate the model's prompt cache. They state durations only: no advice, no judgments.
+
+## Harnesses
+
+| Harness | Status | Tool calls | Background jobs | Turn report |
+|---|---|---|---|---|
+| Claude Code | available | yes | yes | yes |
+| OpenCode | planned | yes | yes | yes |
+| omp | planned | yes | yes | yes |
+| Codex | planned | built-in `Wall time` | yes | yes |
+| Antigravity CLI | planned | — | built-in | yes |
+
+The [annotation contract](docs/topics/annotations.md) defines the format and what each adapter covers.
+
+## Install for Claude Code
+
+At the prompt of a Claude Code session:
+
+```text
+/plugin install agent-wallclock --marketplace hypnotox/agent-wallclock
+```
+
+Answer `y` to add the marketplace, then choose a scope. From a shell:
+
+```sh
+claude plugin install agent-wallclock --marketplace hypnotox/agent-wallclock
+```
+
+Under managed settings or a Team or Enterprise login, Claude Code skips the hook that times tool calls for user-installed plugins; background jobs and the turn report still work.
+
+## Development
+
+[AGENTS.md](AGENTS.md) holds the repository rules. Each adapter lives under `adapters/<harness>/`, and its topic under `docs/topics/adapters/` records how it meets the contract and its checklist results. For the Claude Code adapter:
+
+```sh
+claude plugin validate adapters/claude-code
+claude plugin test adapters/claude-code
+claude --plugin-dir adapters/claude-code
+```
+
+## License
+
+[AGPL-3.0-only](LICENSE).
