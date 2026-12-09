@@ -120,7 +120,7 @@ The model's KV cache must survive every annotation:
 - Only append. Never rewrite earlier content and never keep a running block in the system prompt.
 - Prefer putting the annotation inside the new tool result. Otherwise use a stored note directly after the result or its batch, or as close after the call as the harness allows.
 - Inside a result, the note is its own line. At the end, append `\n` and the note, omitting the `\n` when the text already ends with one. At the start, used where the harness truncates long results from the end, put the note and `\n` before the text. A result with several content parts gets it in its last text part (at the end) or first text part (at the start), or in a new text part when it has none.
-- Put the turn report in stored context that accompanies the prompt. Do not edit the text of the user's prompt where the harness offers a separate stored context or message. Where the harness offers no hook after the message that starts a turn (a background completion in omp and Antigravity), store the note directly before that message, in the same request; its entries still name the job they belong to.
+- Put the turn report in stored context that accompanies the prompt. Do not edit the text of the user's prompt where the harness offers a separate stored context or message. Where the harness offers no stored context after the message that starts a turn (a background completion in omp and Antigravity, every prompt in OpenCode), store the note directly before that message, in the same request; job entries still name the job they belong to.
 - Compute an annotation once and let the harness store it. Do not use hooks that rebuild the context on every request, because their output is not stored.
 
 ## Adapter checklist

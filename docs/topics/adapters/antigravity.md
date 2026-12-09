@@ -39,14 +39,7 @@ The plugin lives in `adapters/antigravity/`: `plugin.json`, `hooks.json`, and on
 - When a turn started and agy never reported its stop (it quit mid-turn), the next turn gets no report, because the turn before it has no known end.
 - `tests/test_wallclock.py` (`python3 -m unittest` in `adapters/antigravity`) checks the duration vectors, the note text, the turn logic, and the hook against payloads and transcript snapshots recorded in the trials (`tests/fixtures/`), including running the script as agy does.
 
-Install from a local checkout or from GitHub:
-
-```sh
-agy plugin install /path/to/agent-wallclock/adapters/antigravity
-agy plugin install https://github.com/hypnotox/agent-wallclock/tree/main/adapters/antigravity
-```
-
-The local form was run in trials. The GitHub form was run against `adapters/claude-code`; it works for this folder once it is on `main`.
+For development, install from a clone with `agy plugin install <clone>/adapters/antigravity`. The README's GitHub install line was verified on 2026-12-09 in a throwaway `HOME`.
 
 ## Checklist results
 
@@ -56,7 +49,7 @@ Antigravity CLI 1.5.27, 2026-12-09, model `gemini-4-neon-low`, with `HOME` set t
 |---|---|
 | 1 | Pass: `echo fast` got no note. |
 | 7 | Pass: the background `sleep 6`, whose completion already shows `Duration: 6s`, got no job note; the turn it started got only the turn report. |
-| 8 | Pass: the first prompt got none. The background completion started an automatic turn that got `previous turn: 11s`. A typed prompt then got `previous turn: 2.2s; user replied after 12s`, and the model quoted both notes verbatim. A prompt sent mid-turn with Alt+M joined the running turn and got none, while that turn's own prompt got its report. In the main conversation, subagent messages started turns that got `previous turn: 9.4s` and `previous turn: 6.1s`, without a reply delay; the subagent got none. Turn durations agreed with stream-json `result.duration_seconds` (cumulative per process, so later turns are differences): 1.859 s was reported as `previous turn: 1.8s`, and turns of 2.70 s and 2.81 s were measured as 2.653 s and 2.742 s. |
+| 8 | Pass: the first prompt got none. The background completion started an automatic turn that got `previous turn: 11s`. A typed prompt then got `previous turn: 2.2s; user replied after 12s`, and the model quoted both notes verbatim. A prompt sent mid-turn with Alt+M joined the running turn and got none, while that turn's own prompt got its report. In the main conversation, subagent messages started turns that got `previous turn: 9.4s` and `previous turn: 6.1s`, without a reply delay; the subagent got none (see Gaps). Turn durations agreed with stream-json `result.duration_seconds` (cumulative per process, so later turns are differences): 1.859 s was reported as `previous turn: 1.8s`, and turns of 2.70 s and 2.81 s were measured as 2.653 s and 2.742 s. |
 | 9 | Pass: after quitting the TUI, the resumed conversation's first prompt got `previous turn: 14s; user replied after 13s`. Steps 0–17 of the conversation database, including three earlier notes, had identical rows before and after the resume, and so did the transcript. With the state file deleted, the first prompt after a resume got none, and the next got `previous turn: 2.7s`. |
 
 Cases 2–6 and 10 cover tool calls and background jobs, which this adapter does not annotate.
@@ -70,3 +63,4 @@ Overhead: run as agy runs it (`sh -c "python3 -I ./wallclock.py"`, payload on st
 - Timer wake-ups and harness prompts with source `USER_IMPLICIT` are assumed to be automatic; neither was trialed.
 - A prompt queued during a turn gets a reply delay measured from that turn's end, though the person sent it earlier.
 - State files are never deleted; each conversation leaves one small file.
+- In case 8 the subagent's own conversation got no report. Either it ran only one turn, or `Stop` does not fire in subagent conversations; in the latter case no later subagent turn gets a report. The trial logs are gone, so this is unsettled.

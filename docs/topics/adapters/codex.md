@@ -47,12 +47,12 @@ Tool hooks fire inside subagents with `agent_id` and `agent_type`, and `transcri
 
 ## Implementation
 
-The plugin lives in `adapters/codex/`: `.codex-plugin/plugin.json`, `hooks/hooks.json`, and one script, `hooks/wallclock.py`, run as `python3 -I "$PLUGIN_ROOT/hooks/wallclock.py"` (standard library only) for UserPromptSubmit and for PostToolUse with the matcher `Bash`. It keeps no state of its own: everything comes from the rollout.
+The plugin lives in `adapters/codex/`: `.codex-plugin/plugin.json`, `hooks/hooks.json`, and one script, `hooks/wallclock.py`, run as `python3 -I "$PLUGIN_ROOT/hooks/wallclock.py"` (standard library only) for UserPromptSubmit and for PostToolUse with the matcher `Bash`. It keeps no state of its own: everything comes from the rollout. The repository's `.agents/plugins/marketplace.json` lists it, which `codex plugin marketplace add hypnotox/agent-wallclock` reads in preference to `.claude-plugin/marketplace.json`; the README's install lines were verified on 2026-12-09 in a throwaway `CODEX_HOME`.
 
 - The script reads the rollout backwards from its end in 64 KiB chunks and parses only lines that contain the record types or ids it looks for, at most 8 MiB back.
 - **Turn report:** walking back from the end, an `item_completed` or `token_usage_record` of the prompt's own turn means the prompt was steered into a running turn, and it gets no report. Otherwise the record before the turn's `task_started` that ended a turn (`task_complete`, or `turn_aborted` for an interrupt) gives the previous turn's `duration_ms`. The reply delay runs from that record's timestamp to the new turn's `task_started`. A prompt with `agent_id` would come from a parent agent and gets no reply delay; no such prompt fired the hook in trials. No previous turn, as for a session's first prompt, means no report.
 - **Background jobs:** for a `Bash` PostToolUse, the script finds the `CommandExecution` item with the hook's `tool_use_id`. It reports `background job <process_id>: <duration>` when a `command_sessions` record from the job's start onwards lists that session and the duration is 2 s or more. If the item is not recorded yet, it re-reads every 25 ms for up to 0.5 s.
-- `tests/test_wallclock.py` (`python3 -m unittest` in `adapters/codex`) checks the contract's duration vectors and the decisions against rollouts recorded in the trials below (`tests/fixtures/`, cut at the moment the hook ran and scrubbed): first prompt, typed prompt, interrupted turn, steering, jobs ended while idle, during a poll, and during another call, a foreground command, and a completion recorded after the hook started.
+- `tests/test_wallclock.py` (`python3 -m unittest` in `adapters/codex`) checks the contract's duration vectors and the decisions against rollouts recorded in the trials below (`tests/fixtures/`, cut at the moment the hook ran and scrubbed): first prompt, typed prompt, interrupted turn, a previous turn whose end record is missing, steering, jobs ended while idle, during a poll, and during another call, a foreground command, and a completion recorded after the hook started.
 
 ## Checklist results
 
@@ -68,7 +68,7 @@ Codex CLI 0.174.0, 2026-12-09, model `gpt-6-luna` at low effort, Python 3.14 (th
 
 Approval: before trust, two `codex exec` turns got no notes; after trust, the next prompt got its report. Reinstalling the changed plugin turned both hooks `modified` until trusted again.
 
-Overhead, over 20 fast `exec_command` calls in one turn: Codex's own `hook/completed` times for the PostToolUse hook had a median of 15 ms (14–17 ms). The time from each call to its output had a median of 44.5 ms with the adapter and 30.0 and 31.5 ms in two runs without it, so the adapter adds about 15 ms per `Bash` call; other tools start no hook. Each prompt adds one UserPromptSubmit run, median 15 ms (14–18 ms over 11 prompts).
+Overhead, over 20 fast `exec_command` calls in one turn, all with their completion recorded before the hook ran: Codex's own `hook/completed` times for the PostToolUse hook had a median of 15 ms (14–17 ms). The time from each call to its output had a median of 44.5 ms with the adapter and 30.0 and 31.5 ms in two runs without it, so the adapter adds about 15 ms per `Bash` call; other tools start no hook. Each prompt adds one UserPromptSubmit run, median 15 ms (14–18 ms over 11 prompts).
 
 ## Gaps
 
@@ -78,4 +78,5 @@ Overhead, over 20 fast `exec_command` calls in one turn: Codex's own `hook/compl
 - A prompt steered into an automatic turn before that turn's first model step completes looks like a turn start and would get a report (not run).
 - Not run: the legacy shell tool and direct (non-code) tool mode, `/compact` and `/review` turns (a compaction recorded as a turn would be reported as the previous turn), Guardian review threads, Windows (no `commandWindows` command), and threads in a non-local store, where `transcript_path` is null and the adapter adds nothing.
 - The approval in `/hooks` itself was not run in the terminal UI; trials wrote the same `[hooks.state]` entries through the app-server.
-- The repository has no Codex marketplace file (`.agents/plugins/marketplace.json`). Adding `hypnotox/agent-wallclock` as a Codex marketplace now falls back to `.claude-plugin/marketplace.json` and installs the Claude Code adapter (verified).
+- A `Bash` PostToolUse whose call has no `item_completed` record yet polls the rollout for 0.5 s before giving up (525 ms measured with a synthetic ID). The trialed calls all had the record, so the 15 ms overhead is measured only for them; whether the legacy shell tool, direct tool mode, or a poll of a still-running job hits the wait is not run.
+- A prompt queued during a turn gets a reply delay measured from that turn's end, though the person sent it earlier.

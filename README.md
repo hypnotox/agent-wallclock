@@ -18,7 +18,7 @@ The tag marks each note as agent-wallclock's, so the agent never mistakes it for
 | Claude Code | available | yes | yes | yes |
 | OpenCode | available | yes | yes | yes |
 | omp | available | yes | yes | yes |
-| Codex | available | built-in `Wall time` | yes | at prompts you send |
+| Codex | available | no (built-in `Wall time` on most tools) | yes | at prompts you send |
 | Antigravity CLI | available | — | built-in | yes |
 
 The [annotation contract](docs/topics/annotations.md) defines the format and what each adapter covers.
@@ -39,7 +39,7 @@ Answer `y` to add the marketplace, then choose a scope. From a shell:
 claude plugin install agent-wallclock --marketplace hypnotox/agent-wallclock
 ```
 
-Under managed settings or a Team or Enterprise login, Claude Code skips the hooks that time tool calls and background launches for user-installed plugins; only the turn report still works there.
+Claude Code's docs say that under managed settings or a Team or Enterprise login, it skips the hooks that time tool calls and background launches for user-installed plugins, which would leave only the turn report. This has not been tried.
 
 ### Codex
 
@@ -76,7 +76,7 @@ Needs Python 3. From a shell:
 agy plugin install https://github.com/hypnotox/agent-wallclock/tree/main/adapters/antigravity
 ```
 
-Or from a clone, `agy plugin install <clone>/adapters/antigravity`. Hooks do not run in the Antigravity IDE or desktop app.
+Or from a clone, `agy plugin install <clone>/adapters/antigravity`. Only the `agy` CLI is supported; hooks are not known to run in the Antigravity IDE or desktop app.
 
 ## Development
 
