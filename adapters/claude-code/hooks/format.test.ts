@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { callNote, formatDuration, isShown, jobNote, parseTaskNotification, turnReport } from './format'
+import { callEntry, formatDuration, isShown, jobEntry, note, parseTaskNotification, turnEntry } from './format'
 
 test('durations match the contract vectors', async () => {
   const vectors: [number, string][] = [
@@ -19,15 +19,22 @@ test('the threshold is 2 s', async () => {
 })
 
 test('a call is labeled only in a batch of several', async () => {
-  expect(callNote('Bash', 3200)).toBe('[3.2s]')
-  expect(callNote('Bash', 3200, { position: 1, size: 1 })).toBe('[3.2s]')
-  expect(callNote('Bash', 332000, { position: 2, size: 3 })).toBe('[2: Bash 5m32s]')
+  expect(callEntry('Bash', 3200)).toBe('3.2s')
+  expect(callEntry('Bash', 3200, { position: 1, size: 1 })).toBe('3.2s')
+  expect(callEntry('Bash', 332000, { position: 2, size: 3 })).toBe('2: Bash 5m32s')
 })
 
-test('job notes and turn reports', async () => {
-  expect(jobNote('bx7k2', 680000)).toBe('[background job bx7k2: 11m20s]')
-  expect(turnReport(724000, 11400000)).toBe('[previous turn: 12m04s; user replied after 3h10m]')
-  expect(turnReport(602000)).toBe('[previous turn: 10m02s]')
+test('job and turn entries', async () => {
+  expect(jobEntry('bx7k2', 680000)).toBe('background job bx7k2: 11m20s')
+  expect(turnEntry(724000, 11400000)).toBe('previous turn: 12m04s; user replied after 3h10m')
+  expect(turnEntry(602000)).toBe('previous turn: 10m02s')
+})
+
+test('a note is one line for one entry and one line per entry for several', async () => {
+  expect(note(['3.2s'])).toBe('<inserted-context source="agent-wallclock">3.2s</inserted-context>')
+  expect(note(['previous turn: 1.9s', 'background job b1: 6.0s'])).toBe(
+    '<inserted-context source="agent-wallclock">\nprevious turn: 1.9s\nbackground job b1: 6.0s\n</inserted-context>',
+  )
 })
 
 test('task notifications yield job and launching call', async () => {

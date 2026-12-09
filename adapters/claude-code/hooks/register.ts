@@ -1,7 +1,7 @@
 // Claude Code adapter for the annotation contract (docs/topics/annotations.md).
 // docs/topics/adapters/claude-code.md records the hook choices and their evidence.
 import type { EngineInterface, Register } from 'claude-code'
-import { type BatchSlot, callNote, isShown, jobNote, parseTaskNotification, turnReport } from './format'
+import { type BatchSlot, callEntry, isShown, jobEntry, note, parseTaskNotification, turnEntry } from './format'
 
 const LAST_TURN = { plugin: 'agent-wallclock', key: 'lastTurn' } as const
 
@@ -30,7 +30,7 @@ async function slotOf($: EngineInterface, id: string, agentId?: string): Promise
 async function noteFor($: EngineInterface, e: FinishedCall): Promise<string | undefined> {
   const ms = e.duration_ms
   if (ms === undefined || SELF_TIMED.has(e.tool_name) || !isShown(ms)) return undefined
-  return callNote(e.tool_name, ms, await slotOf($, e.tool_use_id, e.agent_id))
+  return note([callEntry(e.tool_name, ms, await slotOf($, e.tool_use_id, e.agent_id))])
 }
 
 export const register: Register = on => {
@@ -79,11 +79,11 @@ export const register: Register = on => {
 
   on('prompt.submit', async ($, e, next) => {
     const now = await $.clock.now()
-    const notes: string[] = []
+    const entries: string[] = []
     // A prompt delivered into a running turn starts no turn, so it gets no report.
     if (e.turnId === undefined) {
       const { value: last } = await $.state.get(LAST_TURN)
-      if (last) notes.push(turnReport(last.durationMs, PERSON.has(e.origin.kind) ? now - last.endedAt : undefined))
+      if (last) entries.push(turnEntry(last.durationMs, PERSON.has(e.origin.kind) ? now - last.endedAt : undefined))
     }
     if (e.origin.kind === 'task-notification') {
       for (const job of parseTaskNotification(e.text)) {
@@ -92,9 +92,9 @@ export const register: Register = on => {
         launches.delete(job.toolUseId)
         finishes.delete(job.toolUseId)
         if (startedAt === undefined || job.showsDuration || !isShown(endedAt - startedAt)) continue
-        notes.push(jobNote(job.taskId, endedAt - startedAt))
+        entries.push(jobEntry(job.taskId, endedAt - startedAt))
       }
     }
-    return notes.length ? next({ ...e, context: [...(e.context ?? []), ...notes] }) : next(e)
+    return entries.length ? next({ ...e, context: [...(e.context ?? []), note(entries)] }) : next(e)
   })
 }

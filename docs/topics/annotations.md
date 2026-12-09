@@ -21,18 +21,34 @@ Every adapter shows the agent the same facts in the same format. Adapters share 
 
 ## What the agent sees
 
-| Event | Annotation |
-|---|---|
-| Tool call, annotation inside its result | `[3.2s]` |
-| Tool call, separate note, alone in its batch | `[3.2s]` |
-| Tool call, separate note, batch of several | `[2: Bash 5m32s]` |
-| Approval wait included in the time | `[3m12s incl. approval]`, or `[2: Bash 3m12s incl. approval]` |
-| Background job completed | `[background job bx7k2: 11m20s]` |
-| Several jobs in one note | `[background job bx7k2: 11m20s, background job q3m8a: 4m02s]` |
-| Prompt typed by the user that starts a turn | `[previous turn: 12m04s; user replied after 3h10m]` |
-| Automatic prompt that starts a turn | `[previous turn: 10m02s]` |
+Each note is wrapped in a tag that names agent-wallclock as its source, so the agent can tell it from tool output and from what the user wrote. A note with one entry is one line:
 
-Tool calls and background jobs are annotated only when the reported value is 2 s or more. Annotations state durations and nothing else: no advice, no comparison with earlier durations, no judgment such as "slow".
+```text
+<inserted-context source="agent-wallclock">2: Bash 5m32s</inserted-context>
+```
+
+A note with several entries puts the tags and each entry on lines of their own:
+
+```text
+<inserted-context source="agent-wallclock">
+previous turn: 1.9s
+background job bb64nu1lx: 6.0s
+</inserted-context>
+```
+
+The entries:
+
+| Event | Entry |
+|---|---|
+| Tool call, note inside its result | `3.2s` |
+| Tool call, separate note, alone in its batch | `3.2s` |
+| Tool call, separate note, batch of several | `2: Bash 5m32s` |
+| Approval wait included in the time | `3m12s incl. approval`, or `2: Bash 3m12s incl. approval` |
+| Background job completed | `background job bx7k2: 11m20s` |
+| Prompt typed by the user that starts a turn | `previous turn: 12m04s; user replied after 3h10m` |
+| Automatic prompt that starts a turn | `previous turn: 10m02s` |
+
+Tool calls and background jobs are annotated only when the reported value is 2 s or more. Entries state durations and nothing else: no advice, no comparison with earlier durations, no judgment such as "slow".
 
 ### Durations
 
@@ -70,7 +86,7 @@ An annotation inside the tool result needs no label. A separate note carries a l
 
 - The position is 1-based, in the order the agent issued the calls, and counts every call in the batch, including those below the threshold. Hiding a call never renumbers the others.
 - The tool name is the name the agent used to call it.
-- An adapter that emits one note per batch joins entries with `, `: `[1: Bash 3.2s, 3: Read 2.1s]`. An adapter that emits one note per call writes one entry per note.
+- An adapter that emits one note per batch writes one entry per call on its own line. An adapter that emits one note per call writes one entry per note.
 
 ### Background jobs
 
@@ -86,7 +102,7 @@ A turn runs from the prompt that starts it until the harness stops and waits, wh
 - After a resume, report from state the adapter stored, keyed by session; omit the report when that state is missing. Do not rebuild it from in-memory state that a restart lost.
 - Prompts from a parent agent to its subagent count as automatic.
 
-When a background completion starts a turn, its prompt carries the previous turn's report first and then the job notes, each on its own line: the launching call finished inside the previous turn, and the completion is the first event of the new one.
+When a background completion starts a turn, its prompt carries one note: the previous turn's report first, then the job entries, each on its own line. The launching call finished inside the previous turn, and the completion is the first event of the new one.
 
 ## Measuring
 
@@ -103,7 +119,7 @@ The model's KV cache must survive every annotation:
 
 - Only append. Never rewrite earlier content and never keep a running block in the system prompt.
 - Prefer putting the annotation inside the new tool result. Otherwise use a stored note directly after the result or its batch, or as close after the call as the harness allows.
-- Inside a result, the annotation is its own line. At the end, append `\n` and the annotation, omitting the `\n` when the text already ends with one. At the start, used where the harness truncates long results from the end, put the annotation and `\n` before the text. A result with several content parts gets it in its last text part (at the end) or first text part (at the start), or in a new text part when it has none.
+- Inside a result, the note is its own line. At the end, append `\n` and the note, omitting the `\n` when the text already ends with one. At the start, used where the harness truncates long results from the end, put the note and `\n` before the text. A result with several content parts gets it in its last text part (at the end) or first text part (at the start), or in a new text part when it has none.
 - Put the turn report in stored context that accompanies the prompt. Do not edit the text of the user's prompt where the harness offers a separate stored context or message.
 - Compute an annotation once and let the harness store it. Do not use hooks that rebuild the context on every request, because their output is not stored.
 
@@ -114,7 +130,7 @@ Each adapter must pass every case that applies to its coverage, in a real sessio
 | # | Case | Applies to |
 |---|---|---|
 | 1 | A call under 2 s gets no annotation. | all |
-| 2 | A single slow call of 3 s gets an annotation of at least `3.0s` and under `4.0s`, in its specified place. | tool calls |
+| 2 | A single slow call of 3 s gets a note whose entry is at least `3.0s` and under `4.0s`, in its specified place. | tool calls |
 | 3 | A batch of three calls in this order: a fast call, a slow call of 4 s, and a slow call of 3 s to a different tool. Separate-note adapters label exactly the second and third calls, as `2: <tool> 4.…s` and `3: <tool> 3.…s`. In-result adapters annotate the second and third results without labels. | tool calls |
 | 4 | A slow call of 3 s that fails is annotated. Where the harness gives no hook for that failure, the topic says so. | tool calls |
 | 5 | A slow call of 3 s that first waits at least 10 s on an approval prompt reports under `4.0s` where the harness allows excluding the wait, and otherwise reports the total with `incl. approval`, or follows the deviation its topic records. | tool calls |

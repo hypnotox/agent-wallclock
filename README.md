@@ -3,13 +3,13 @@
 Coding agents have no sense of elapsed time. agent-wallclock adds short, factual timings to the agent's context: how long a slow tool call took, how long a background job ran, and at the start of each turn how long the previous turn took and how long you took to reply.
 
 ```text
-[3.2s]
-[2: Bash 5m32s]
-[background job bx7k2: 11m20s]
-[previous turn: 12m04s; user replied after 3h10m]
+<inserted-context source="agent-wallclock">3.2s</inserted-context>
+<inserted-context source="agent-wallclock">2: Bash 5m32s</inserted-context>
+<inserted-context source="agent-wallclock">background job bx7k2: 11m20s</inserted-context>
+<inserted-context source="agent-wallclock">previous turn: 12m04s; user replied after 3h10m</inserted-context>
 ```
 
-Annotations are only appended and are stored by the harness, so they never invalidate the model's prompt cache. They state durations only: no advice, no judgments.
+The tag marks each note as agent-wallclock's, so the agent never mistakes it for tool output or for your words. Notes are only appended and are stored by the harness, so they never invalidate the model's prompt cache. They state durations only: no advice, no judgments.
 
 ## Harnesses
 

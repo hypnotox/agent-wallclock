@@ -19,17 +19,24 @@ export const isShown = (ms: number) => ms >= THRESHOLD_MS
 /** Where a call sat in the batch the model issued it in. */
 export type BatchSlot = { position: number; size: number }
 
-export function callNote(tool: string, ms: number, slot?: BatchSlot): string {
+export function callEntry(tool: string, ms: number, slot?: BatchSlot): string {
   const d = formatDuration(ms)
-  return slot && slot.size > 1 ? `[${slot.position}: ${tool} ${d}]` : `[${d}]`
+  return slot && slot.size > 1 ? `${slot.position}: ${tool} ${d}` : d
 }
 
-export const jobNote = (jobId: string, ms: number) => `[background job ${jobId}: ${formatDuration(ms)}]`
+export const jobEntry = (jobId: string, ms: number) => `background job ${jobId}: ${formatDuration(ms)}`
 
-export function turnReport(turnMs: number, replyMs?: number): string {
+export function turnEntry(turnMs: number, replyMs?: number): string {
   const turn = `previous turn: ${formatDuration(turnMs)}`
-  return replyMs === undefined ? `[${turn}]` : `[${turn}; user replied after ${formatDuration(replyMs)}]`
+  return replyMs === undefined ? turn : `${turn}; user replied after ${formatDuration(replyMs)}`
 }
+
+const OPEN = '<inserted-context source="agent-wallclock">'
+const CLOSE = '</inserted-context>'
+
+/** Wraps entries in the tag that marks them as agent-wallclock's: one line for one entry. */
+export const note = (entries: readonly string[]) =>
+  entries.length === 1 ? `${OPEN}${entries[0]}${CLOSE}` : [OPEN, ...entries, CLOSE].join('\n')
 
 /** A background task's notification as the harness delivers it to the model. */
 export type TaskNotification = { taskId: string; toolUseId: string; showsDuration: boolean }

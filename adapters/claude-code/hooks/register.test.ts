@@ -1,5 +1,6 @@
 import type { On } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
+import { note } from './format'
 
 // The engine beneath the plugin: each event answers as it would with nothing added,
 // and the session's messages are the given model messages.
@@ -21,18 +22,18 @@ const notification = (taskId: string, toolUseId: string) =>
 
 test('a call of 2 s or more gets its duration, a faster one nothing', async ($, on) => {
   engine(on, [assistant('a')])
-  expect((await $.classic.PostToolUse(call('a', 3200))).additionalContext).toEqual(['[3.2s]'])
+  expect((await $.classic.PostToolUse(call('a', 3200))).additionalContext).toEqual([note(['3.2s'])])
   expect((await $.classic.PostToolUse(call('a', 1999))).additionalContext ?? []).toEqual([])
 })
 
 test('a call in a batch of several is labeled with its position', async ($, on) => {
   engine(on, [assistant('x', 'a', 'y')])
-  expect((await $.classic.PostToolUse(call('a', 332000))).additionalContext).toEqual(['[2: Bash 5m32s]'])
+  expect((await $.classic.PostToolUse(call('a', 332000))).additionalContext).toEqual([note(['2: Bash 5m32s'])])
 })
 
 test('a failed call is annotated, an Agent call is not', async ($, on) => {
   engine(on, [assistant('a')])
-  expect((await $.classic.PostToolUseFailure({ ...call('a', 3000), error: 'exit 1' })).additionalContext).toEqual(['[3.0s]'])
+  expect((await $.classic.PostToolUseFailure({ ...call('a', 3000), error: 'exit 1' })).additionalContext).toEqual([note(['3.0s'])])
   expect((await $.classic.PostToolUse(call('a', 9000, 'Agent'))).additionalContext ?? []).toEqual([])
 })
 
@@ -43,7 +44,7 @@ test('a typed prompt reports the previous turn and the reply delay', async ($, o
   await $.turn.complete(turnDone(60_000))
   await clock.advance(3 * 3_600_000)
   expect((await $.prompt.submit({ text: 'next', origin: { kind: 'composer' }, wait: false })).context)
-    .toEqual(['[previous turn: 1m00s; user replied after 3h00m]'])
+    .toEqual([note(['previous turn: 1m00s; user replied after 3h00m'])])
 })
 
 test('automatic, mid-turn, and subagent prompts', async ($, on) => {
@@ -52,7 +53,7 @@ test('automatic, mid-turn, and subagent prompts', async ($, on) => {
   await $.turn.complete(turnDone(5_000))
   await $.turn.complete(turnDone(99_000, 'sub-agent'))
   expect((await $.prompt.submit({ text: 'tick', origin: { kind: 'scheduled-trigger' }, wait: false })).context)
-    .toEqual(['[previous turn: 5.0s]'])
+    .toEqual([note(['previous turn: 5.0s'])])
   expect((await $.prompt.submit({ text: 'also', origin: { kind: 'composer' }, turnId: 'running', wait: false })).context ?? []).toEqual([])
 })
 
@@ -65,5 +66,5 @@ test('a background job reports from launch to the queueing of its notification',
   await $.session.append({ door: 'queue', message: { type: 'user', content: [{ type: 'text', text: notification('job1', 'bg') }] } })
   await clock.advance(7_000)
   expect((await $.prompt.submit({ text: notification('job1', 'bg'), origin: { kind: 'task-notification' }, wait: false })).context)
-    .toEqual(['[previous turn: 2.5s]', '[background job job1: 3.0s]'])
+    .toEqual([note(['previous turn: 2.5s', 'background job job1: 3.0s'])])
 })
