@@ -125,7 +125,9 @@ The model's KV cache must survive every annotation:
 
 ## Adapter checklist
 
-Each adapter must pass every case that applies to its coverage, in a real session of its harness, and record the results with the date and harness version in its topic. Each adapter topic names its test tools: a slow tool the harness does not already time, which can be made to run a chosen number of seconds, and a background command long enough to actually go to the background.
+Each adapter must pass every case that applies to its coverage, in a real session of its harness, and record the results with the date and harness version in its topic. Each adapter topic names its test tools: a slow tool the harness does not already time, which can be made to run a chosen number of seconds, and a background command long enough to actually go to the background, plus how to run a real session isolated from the user's own configuration.
+
+Record each case as one of: **Pass** (every part of the case passed), **Fail**, **Deviation** (pointing to the Gaps entry that explains it), **Not run**, or **Does not arise**. A case with several parts, such as idle and mid-turn completions, passes only when all of them do. Run the approval case with the harness's default permission mode forced, since a user setting that skips approvals hides the prompt.
 
 | # | Case | Applies to |
 |---|---|---|

@@ -88,6 +88,8 @@ claude plugin test adapters/claude-code
 claude --plugin-dir adapters/claude-code
 ```
 
+All adapters share one version. To release, set the same `version` in the root `package.json`, `adapters/opencode/package.json`, `adapters/omp/package.json`, `adapters/claude-code/.claude-plugin/plugin.json`, `adapters/codex/.codex-plugin/plugin.json`, and `adapters/antigravity/plugin.json`, then tag `v<version>`.
+
 ## License
 
 [AGPL-3.0-only](LICENSE).
