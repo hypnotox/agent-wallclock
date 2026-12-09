@@ -1,6 +1,7 @@
 {
   "name": "agent-wallclock-opencode",
   "version": "0.1.0",
+  "private": true,
   "description": "Shows the agent how long its slow tool calls, background jobs, and turns took.",
   "license": "AGPL-3.0-only",
   "author": "hypnotox",
@@ -23,10 +24,6 @@
   "exports": {
     "./server": "./src/server.ts"
   },
-  "files": [
-    "src",
-    "!src/**/*.test.ts"
-  ],
   "scripts": {
     "test": "bun test"
   }
