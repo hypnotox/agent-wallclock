@@ -41,14 +41,18 @@ export type Prompt = {
 const REPLY_GRACE_MS = 250
 const REPLY_POLL_MS = 10
 
-type Approvals = { waitedMs: number; open: Set<string> }
+// A call's approval waits: the time some request was open, and the requests open now. A Code Mode program's calls file
+// their requests under its `execute` call, and calls it runs in parallel can wait at the same time, so waits that
+// overlap count once.
+type Approvals = { waitedMs: number; open: Set<string>; openSince: number }
 type Execution = { startedAt: number; stepped: boolean }
 
 export class Wallclock {
   readonly #host: Host
   readonly #calls = new Map<string, number>()
   readonly #approvals = new Map<string, Approvals>()
-  readonly #requests = new Map<string, { callID: string; askedAt: number }>()
+  // The call each open approval request belongs to.
+  readonly #requests = new Map<string, string>()
   readonly #executions = new Map<string, Execution>()
   readonly #jobs = new Map<string, number>()
   // A cache of the stored turns: null when the store has none for the session.
@@ -128,20 +132,21 @@ export class Wallclock {
 
   #asked(requestID: string, callID: string | undefined, at: number): void {
     if (callID === undefined) return
-    this.#requests.set(requestID, { callID, askedAt: at })
-    const approvals = this.#approvals.get(callID) ?? { waitedMs: 0, open: new Set<string>() }
+    this.#requests.set(requestID, callID)
+    const approvals = this.#approvals.get(callID) ?? { waitedMs: 0, open: new Set<string>(), openSince: at }
+    if (approvals.open.size === 0) approvals.openSince = at
     approvals.open.add(requestID)
     this.#approvals.set(callID, approvals)
   }
 
   #replied(requestID: string, at: number): void {
-    const request = this.#requests.get(requestID)
-    if (!request) return
+    const callID = this.#requests.get(requestID)
+    if (callID === undefined) return
     this.#requests.delete(requestID)
-    const approvals = this.#approvals.get(request.callID)
+    const approvals = this.#approvals.get(callID)
     if (!approvals) return
     approvals.open.delete(requestID)
-    approvals.waitedMs += Math.max(0, at - request.askedAt)
+    if (approvals.open.size === 0) approvals.waitedMs += Math.max(0, at - approvals.openSince)
   }
 
   async #awaitReplies(approvals: Approvals): Promise<void> {

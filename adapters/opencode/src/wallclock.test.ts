@@ -68,6 +68,22 @@ test('an approval wait is left out of the call', async () => {
   expect(await clock.callNote(call)).toBe(note(['3.0s']))
 })
 
+// OpenCode files the approval requests of a Code Mode program's calls under the program's `execute` call, and
+// calls the program runs in parallel can wait at the same time.
+test('approval waits that overlap are left out once', async () => {
+  const { host, clock } = setup()
+  clock.callStarted('c1')
+  await clock.onEvent({ type: 'permission.asked', at: host.time, requestID: 'p1', callID: 'c1' })
+  host.time += 2_000
+  await clock.onEvent({ type: 'permission.asked', at: host.time, requestID: 'p2', callID: 'c1' })
+  host.time += 8_000
+  await clock.onEvent({ type: 'permission.replied', at: host.time, requestID: 'p1' })
+  host.time += 2_000
+  await clock.onEvent({ type: 'permission.replied', at: host.time, requestID: 'p2' })
+  host.time += 3_000
+  expect(await clock.callNote(call)).toBe(note(['3.0s']))
+})
+
 test('a reply that arrives just after the call is still left out', async () => {
   const { host, clock } = setup()
   clock.callStarted('c1')
