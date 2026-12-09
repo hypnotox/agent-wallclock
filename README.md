@@ -80,7 +80,7 @@ Or from a clone, `agy plugin install <clone>/adapters/antigravity`. Hooks do not
 
 ## Development
 
-[AGENTS.md](AGENTS.md) holds the repository rules. Each adapter lives under `adapters/<harness>/`; the root `package.json` points OpenCode and omp at theirs, so both install from this repository, and its topic under `docs/topics/adapters/` records how it meets the contract and its checklist results. For the Claude Code adapter:
+[AGENTS.md](AGENTS.md) holds the repository rules. Each adapter lives under `adapters/<harness>/`, and its topic under `docs/topics/adapters/` records how it meets the contract and its checklist results. The root `package.json` points OpenCode and omp at their adapters, so both install from this repository. For the Claude Code adapter:
 
 ```sh
 claude plugin validate adapters/claude-code
