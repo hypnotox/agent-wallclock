@@ -1,37 +1,81 @@
 ---
 type: Project Topic
 title: omp adapter
-description: omp (oh-my-pi) extension events for timing annotations, researched on 19.4.9; read before changing the omp adapter.
+description: How the omp (oh-my-pi) extension times tool calls, background jobs, and turns, its checklist results on omp 19.4.9, and its gaps; read before changing the omp adapter.
 paths: ['adapters/omp/**']
 ---
 
 # omp adapter
 
-Researched on omp 19.4.9 ([oh-my-pi](https://github.com/can1357/oh-my-pi), commit `ac4d15ae`) from its docs and source, and local session files.
+Built and trialed on omp 19.4.9 ([oh-my-pi](https://github.com/can1357/oh-my-pi), tag `v19.4.9`, commit `67e3ac15`), from its docs and source and from headless and RPC sessions.
 
 Coverage: tool calls (inside the result), background jobs, and the turn report.
 
 ## Mechanism
 
-An in-process TS extension (default export receiving `pi: ExtensionAPI`), installed in `~/.omp/agent/extensions/`, `.omp/extensions/`, `config.yml` `extensions:`, or as a package with an `omp.extensions` manifest via `omp plugin install`.
+An in-process TypeScript extension: a default export that receives omp's `ExtensionAPI` (`pi`). omp imports the module once and binds it again for every subagent session, so module state is shared; the adapter keeps all timing per session id and agent id.
 
-- **Tool calls:** `tool_execution_start` and `tool_execution_end` carry `toolCallId` but no timestamps, so the adapter times them. The start event arrives through an async queue and may come late; handle a missing start. The window includes approval waits, which `tool_approval_requested` and `tool_approval_resolved` let the adapter subtract. Parallel calls all start at once, and a call that depends on an earlier one waits inside its own window, so its duration includes that wait. This is a known deviation from "the time the tool itself ran".
-- **Placement:** a `tool_result` handler returns `{content, details, isError}`; the changed result is stored in the session file. Do not use `additionalContext`, a separate developer message after the batch, because the result itself can carry the annotation; do not use the `context` hook, which is recomputed per request.
-- **Turn report:** `before_agent_start` returns `{ message }`, a custom message placed after the user's prompt and sent as user content. Skip `reason: "revive"`. A turn runs from the first `agent_start` to an `agent_end` without `willContinue`.
-- **State:** subagents rebind the same module, so state must be per session.
-
-## Built-in timings
-
-Bash appends `[took X.XXs]` from 1 s up, excluding approval; do not annotate bash. Subagent results carry `duration="…"`.
+- **Tool calls:** a call runs from `tool_execution_start`, or from `tool_approval_resolved` when it waited on an approval, to its `tool_result`. In trials `tool_execution_start` reached the adapter within 3 ms of the call's `tool_call` event. omp emits the approval events only when an extension listens to them, so the adapter's handler turns them on. A `tool_result` handler that returns `{ content }` changes the result omp stores in the session file and sends to the model; `isError` stays as it was.
+- **Calls not annotated:** `bash` appends `[took X.XXs]` from 1 s up and `task` results carry `duration="…"`, so neither is annotated. A call another call made carries `parentToolCallId` (a tool command run inside bash, a tool called from an eval cell) and is skipped; its parent's result covers it. With omp's default `tools.commands: true`, MCP and other discoverable tools are mounted as bash commands, so their calls arrive as bash calls with `[took …]`; with `tools.commands: false` they are top-level calls the adapter annotates.
+- **Turns:** `before_agent_start` with `reason: "prompt"` fires before a prompt reaches the model and returns `{ message }`, a custom message omp stores after the prompt and sends as user content. A turn starts at that prompt, or at `agent_start` when no prompt opened it, and ends at `agent_end`, unless `agent_end` has `willContinue` without `awaitingAsyncWork` (an automatic continuation, so the harness does not stop). `awaitingAsyncWork` ends the turn: the harness waits for a background job. `reason: "revive"` is skipped.
+- **Who sent a prompt:** a turn-starting prompt in a main session (`ctx.agent.kind === "main"`) counts as sent by a person: typed, given on the command line, or sent over RPC or the SDK. Prompts in subagent sessions come from the parent and are automatic. A prompt dequeued while a turn runs (steering, follow-ups) gets no report.
+- **State:** each finished turn is stored with `pi.appendEntry("agent-wallclock.turn", { durationMs, endedAt })`, a custom session entry omp keeps but never sends to the model. The report reads the latest such entry on the session's branch, so it survives a restart and resume. A `reset_boundary` (`/clear`) hides earlier entries, so the first prompt after `/clear` gets no report.
+- **Not used:** `additionalContext` (a separate developer message after the batch) and the per-request `context` hook, which is not stored.
 
 ## Background jobs
 
-Async bash returns at once. Completion arrives as a custom `async-result` message with `details.jobs[].durationMs`, which the template text does not show. No hook rewrites it before storage, so reporting the duration needs a separate message, possibly via `pi.sendMessage`.
+A launch is a `tool_result` whose `details.async` is `{ state: "running", jobId, type }`: an `async: true` bash call, a bash or eval call moved to the background, or a background `task`. It is never annotated. The job is timed from the launching call's start, so a call moved to the background keeps its foreground time.
 
-## Unverified
+The job's end reaches the launching call as a `tool_execution_update` whose `details.async.state` is `completed`, `failed`, or `cancelled`, at the moment the job ends. Cancelled jobs deliver nothing and are dropped. omp then delivers an `async-result` custom message: while idle, after a 1 s delivery window (`IDLE_DELIVERY_WINDOW_MS`), as the prompt of a new turn that fires no `before_agent_start`; while a turn runs, at its next step boundary.
 
-- Which event reveals an `async-result` completion, and whether `pi.sendMessage` can place the note after it without starting a turn.
-- Whether the `before_agent_start` message is stored like other custom messages.
-- How to tell a typed prompt from an automatic one and from a prompt that arrives mid-turn.
-- The ordering of `tool_execution_start` and `tool_result` at runtime.
-- Where to persist per-session state; `pi.appendEntry` custom entries are stored but never sent to the model.
+- Bash completions show `[took X.XXs]` for the whole job and task completions show `duration=`, so only other jobs (eval cells moved to the background) get a job entry.
+- **While idle:** at the job's end the adapter sends one note with `pi.sendMessage(…, { deliverAs: "nextTurn" })`, which appends it to the session without starting a turn. It holds the waiting turn's report, once per waiting turn, then the job entries, and is stored directly before the completion message that starts the next turn. This is a deviation in order: the contract puts the note with the prompt, and here it precedes the prompt instead of following it, because no hook adds stored context to a turn that a completion starts.
+- **While a turn runs:** nothing is sent; see Gaps.
+
+## Implementation
+
+The extension lives in `adapters/omp/`. Its `package.json` declares `"omp": { "extensions": ["./src/index.ts"] }`.
+
+- `src/format.ts` holds the contract's text and the result placement (last text part, or a new one); it matches the Claude Code adapter's formatter.
+- `src/session-timing.ts` holds the decisions per session, free of omp: call and job timing, the skip rules, the turn state machine, and reading the stored turn.
+- `src/index.ts` wires omp's events to it; `src/omp.ts` declares the part of omp's extension API the adapter uses.
+- `bun test` in `adapters/omp/` runs the contract vectors, the decision logic, and the wiring against a stand-in for omp's runner. Removing the approval exclusion, the built-in-timing skip, the nested-call skip, the end of a turn on `awaitingAsyncWork`, the mid-turn check for prompts or completions, or the subagent check each fails at least one test.
+
+Install for a user, from a clone of this repository, then restart omp:
+
+```sh
+omp plugin install ./adapters/omp
+```
+
+omp links the directory into its plugin root (`~/.omp/plugins/node_modules/agent-wallclock`); `omp plugin list` shows `agent-wallclock@0.1.0`.
+
+## Checklist results
+
+omp 19.4.9, 2026-12-09, model `venice/claude-haiku-5-5`, the adapter installed with `omp plugin install` into an isolated home. Headless runs used `omp -p` (`--wait-async` for background jobs); case 5 and the RPC prompts used `omp --mode rpc` driven by a script that answered the approval dialog after 10 s. Test tools: `sleep`, `nap`, and `fail_after` (waits, then returns an MCP error) from stdio MCP test servers, with `tools.commands: false` so they are top-level calls; `nap` ran on a second server so it could run beside `sleep`. Background jobs: bash `async: true` `sleep 6`, and a Python eval cell `time.sleep(8)` moved to the background with `eval.autoBackground` (enabled, 1000 ms). Results quote the stored session file. The interactive TUI was not run.
+
+| # | Result |
+|---|---|
+| 1 | Pass: `sleep` 1 s, `read`, and bash `echo fast` got no note. |
+| 2 | Pass: `sleep` 3 s got `3.0s` on its own line at the end of its result. |
+| 3 | Pass: `read`, `sleep` 4 s, and `nap` 3 s in one message: no note, `4.0s`, `3.0s`. With `nap` on the same single-threaded server it waited for `sleep` and got `7.0s` (the known deviation below). |
+| 4 | Pass: `fail_after` 3 s got `3.0s` in its error result, still an error. |
+| 5 | Pass: with `--approval-mode always-ask`, `sleep` 3 s waited 10 s on the approval (13 s from call to result) and got `3.0s`. |
+| 6 | Pass: the bash launch got no note; its completion showed omp's `[took 6.03s]`, and the adapter's note before it held only the turn report. The eval launch got no note; its note was `previous turn: 5.1s` then `background job eval-py: 8.1s`. A bash job and an eval job that ended while a turn ran (during the model's response and an 8 s `sleep` call) were delivered together after that call; the bash job showed `[took 3.02s]`, and neither got an adapter note (the eval job is a gap). |
+| 7 | Pass: bash `sleep 3` showed `[took 3.05s]` and got no note; an MCP call run as a bash tool command (`tools.commands` on) showed `[took 3.04s]` and its nested result got no note. |
+| 8 | Pass: the first prompt got none. Completions while idle got `previous turn: 4.0s` and `previous turn: 5.1s` without a reply delay. An RPC prompt 5 s after a turn got `previous turn: 15s; user replied after 5.0s`. An RPC `steer` sent during a call got none. Turn durations matched the session file's prompt and final-reply timestamps within 50 ms; no per-turn duration of omp's own was found to compare. |
+| 9 | Pass: `omp -p --resume <id>` 41 s later got `previous turn: 4.0s; user replied after 41s`, and the session file's first 23,500 bytes were byte-identical before and after. A copy with the `agent-wallclock.turn` entries removed, resumed, got no report. |
+| 10 | Pass: a subagent's `sleep` 3 s got `3.0s` in its own session file (`<session>/<agent>.jsonl`); the parent's session has no note for it. The parent's `wait` call that collected the subagent got `4.7s`, as an ordinary call. |
+
+The model quoted the notes it received in cases 2, 3, 6, 8, and 9.
+
+Overhead: per call, from omp's `tool_execution_start` marker to the stored result (1 ms resolution), over 20 parallel `read` calls in one message, three runs each: median 5, 5, and 4 ms with the adapter and 9.5, 4, and 5 ms without. The difference is below run-to-run variation; five sequential reads had a median of 1.0 ms either way.
+
+## Gaps
+
+- A job without built-in timing (an eval cell moved to the background) that ends while a turn runs gets no job note. omp hands its completion to the turn at a step boundary; a note sent as `aside` would usually land at the same boundary but, at the turn's final boundary, could extend the turn by a model call.
+- Jobs started with `ctx.startAsyncJob` by other extensions have no launching call and get no note.
+- Only background-job completions while idle get a turn report. Other turns omp starts on its own, such as messages from another agent or a peer, get none, since no hook adds stored context to them.
+- A prompt an extension sends into an idle main session with `sendUserMessage` counts as sent by a person and gets a reply delay.
+- The idle completion note relies on omp's 1 s delivery window. If the completion's turn started before the note was appended, `nextTurn` would hold the note for the next typed prompt instead; not observed. Two jobs ending in one window give two notes, the turn report in the first. A prompt typed inside that window gets the turn report again, with its reply delay.
+- A call that waits on an earlier call of its batch includes the wait: omp's access scheduling (an MCP call and a bash call in one batch ran one after the other) or a server that handles one request at a time.
+- A rewind or branch restores an earlier `agent-wallclock.turn`, so the next reply delay counts from that turn's end.

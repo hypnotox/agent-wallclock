@@ -17,7 +17,7 @@ The tag marks each note as agent-wallclock's, so the agent never mistakes it for
 |---|---|---|---|---|
 | Claude Code | available | yes | yes | yes |
 | OpenCode | available | yes | yes | yes |
-| omp | planned | yes | yes | yes |
+| omp | available | yes | yes | yes |
 | Codex | available | built-in `Wall time` | yes | at prompts you send |
 | Antigravity CLI | available | — | built-in | yes |
 
@@ -61,6 +61,14 @@ Clone this repository, then add the adapter's folder to the `plugins` list in `~
 ```
 
 Then restart OpenCode.
+
+### omp
+
+From a clone of this repository, then restart omp:
+
+```sh
+omp plugin install ./adapters/omp
+```
 
 ### Antigravity CLI
 

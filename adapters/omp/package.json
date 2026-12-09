@@ -1,0 +1,14 @@
+{
+  "name": "agent-wallclock",
+  "version": "0.1.0",
+  "description": "Shows the agent how long its slow tool calls, background jobs, and turns took.",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "private": true,
+  "omp": {
+    "extensions": ["./src/index.ts"]
+  },
+  "scripts": {
+    "test": "bun test"
+  }
+}
