@@ -35,5 +35,5 @@ Every adapter passes the contract's checklist for its coverage in a real session
 ## Open questions
 
 - **Harness behavior:** each adapter topic lists what is still unverified for its harness under "Unverified". Settle those with trials before implementing that adapter.
-- **Code structure:** the language and packaging of the subprocess adapters (Codex, Antigravity). To settle before implementing them.
+- **Code structure (settled):** the subprocess adapters (Codex, Antigravity) are Python 3 scripts using only the standard library, run as `python3 -I`; Codex ships as a Codex plugin, accepting that each update needs the hooks approved again.
 - **Evidence of use:** whether agents act on the timings is not a gate for v1, but worth observing once adapters run.

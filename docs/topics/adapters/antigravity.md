@@ -9,7 +9,7 @@ paths: ['adapters/antigravity/**']
 
 Researched on the `agy` CLI 1.5.26 from the bundled docs (`~/.gemini/antigravity-cli/builtin/skills/agy-customizations/docs/hooks.md`), the [hooks docs](https://antigravity.google/docs/hooks.md), and `agy -p` trials. `agy` is a Go program, not Gemini CLI; Gemini CLI's hooks do not apply. Forum reports say hooks do not fire in the Antigravity IDE.
 
-Coverage: the turn report only, as the [adapter decision](../../decisions/native-adapters-not-paseo.md) explains.
+Coverage: the turn report only, as the [adapter decision](../../decisions/native-adapters-not-paseo.md) explains. The hooks run one Python 3 script with only the standard library (`python3 -I`), shipped as an `agy` plugin.
 
 ## Mechanism
 
@@ -28,4 +28,3 @@ Every user message carries the current local time; the turn report still adds th
 
 - Whether injection at `invocationNum == 0` reaches the model with the new prompt (verified only at `invocationNum ≥ 1`).
 - How to tell a typed prompt from an automatic one, and a prompt that arrives mid-turn; the binary contains an undocumented UserPromptSubmit event that may help.
-- Language and packaging of the hook.

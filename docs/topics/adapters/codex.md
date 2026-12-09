@@ -9,7 +9,7 @@ paths: ['adapters/codex/**']
 
 Researched on Codex CLI 0.174.0 from the [hooks docs](https://developers.openai.com/codex/hooks), the `openai/codex` source at tag `rust-v0.174.0`, local rollouts, and `codex exec` trials.
 
-Coverage: background jobs and the turn report, as the [adapter decision](../../decisions/native-adapters-not-paseo.md) explains.
+Coverage: background jobs and the turn report, as the [adapter decision](../../decisions/native-adapters-not-paseo.md) explains. The hooks are `command` hooks running one Python 3 script with only the standard library (`python3 -I`), shipped as a Codex plugin; each plugin update needs the hooks approved again in `/hooks`.
 
 ## Mechanism
 
@@ -36,4 +36,3 @@ Tool hooks fire inside subagents with `agent_id` and `agent_type`. `transcript_p
 - Whether the `item_completed` record is reliably readable when PostToolUse fires for the poll that sees the exit (written about 13 ms earlier in one trial).
 - The default yield window, which sets the length of the background test command.
 - How UserPromptSubmit tells a typed prompt from an automatic one, and whether it fires for prompts that arrive mid-turn.
-- Language and packaging of the hook (command or `mcp_tool`).
