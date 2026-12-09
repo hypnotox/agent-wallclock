@@ -2,8 +2,8 @@
 type: Architecture Decision
 title: Native harness adapters, trimmed per harness, instead of a Paseo plugin
 description: Why timings come from one native adapter per harness, each covering only what its harness supports cleanly, rather than from a single Paseo plugin.
-decision_status: accepted
-status: draft
+decision_status: active
+status: stable
 ---
 
 # Decision: native harness adapters, trimmed per harness, instead of a Paseo plugin
@@ -12,7 +12,7 @@ status: draft
 
 agent-wallclock shows coding agents how long their tool calls, background jobs, and turns took. To keep the model's KV cache intact, each annotation must be appended and stored by the harness, never recomputed. Research on Claude Code 2.1.339, Codex 0.174.0, OpenCode 2.4.5, omp 19.4.9, and the Antigravity CLI 1.5.26 (see the [adapter topics](../topics/adapters/)) found:
 
-- OpenCode and omp run adapter code in-process and can put the annotation inside the tool result, which they store. Claude Code can add a stored note next to the result: verified for command hooks, still unverified for its in-process mods.
+- OpenCode and omp run adapter code in-process and can put the annotation inside the tool result, which they store. Claude Code can add a stored note next to the result, from command hooks and from in-process mods alike.
 - Codex already shows the model `Wall time` for shell, MCP, and patch tools. No hook input gives a call's position in its batch, so labeled notes for the remaining tools are not reliably possible. Those remaining tools include waits on subagents and collaboration, which may be the longest calls.
 - Antigravity's only hook before a tool, PreToolUse, must also return the permission decision, so using it to record a start time changes approval behavior. Without it, durations could only be estimated from gaps between completed calls, with no signal for approval waits. Every injected note carries a fixed wrapper of about 40 words. The model already sees the current local time in every user message and the duration of background jobs.
 
