@@ -6,6 +6,7 @@ import { type JobFrame, lastTurn, SessionTiming, TURN_ENTRY } from './session-ti
 
 const MESSAGE_TYPE = 'agent-wallclock'
 const JOB_STATES = new Set(['running', 'completed', 'failed', 'cancelled'])
+const NO_UI_DENIAL = 'no interactive UI available'
 
 const message = (entries: readonly string[]): CustomMessage => ({ customType: MESSAGE_TYPE, content: note(entries), display: false })
 
@@ -32,7 +33,11 @@ export function register(pi: OmpExtensionAPI, now: () => number): void {
     if (e.parentToolCallId !== undefined) timing(ctx).nestedCallStarted(e.toolCallId, e.parentToolCallId)
   })
   pi.on('tool_execution_start', (e, ctx) => timing(ctx).callStarted(e.toolCallId, now()))
-  pi.on('tool_approval_resolved', (e, ctx) => timing(ctx).approvalResolved(e.toolCallId, now()))
+  pi.on('tool_approval_resolved', (e, ctx) => {
+    // Without a UI omp denies at once and asks no one, so nothing waited.
+    if (e.reason === NO_UI_DENIAL) return
+    timing(ctx).approvalResolved(e.toolCallId, now())
+  })
 
   pi.on('tool_result', (e, ctx) => {
     const entries = timing(ctx).callFinished(e.toolCallId, now(), {

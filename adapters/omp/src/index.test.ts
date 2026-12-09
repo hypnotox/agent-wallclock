@@ -204,3 +204,33 @@ test('an approval a nested call waited on is marked on the call that made it', (
   h.at(13_500)
   expect(h.emit('tool_result', result('cell', 'eval'))).toEqual({ content: [{ type: 'text', text: `slept\n${NOTE('13s incl. approval')}` }] })
 })
+
+test('only the parent is marked, not other calls still running', () => {
+  const h = harness()
+  h.emit('tool_execution_start', { toolCallId: 'cell' })
+  h.emit('tool_execution_start', { toolCallId: 'sibling' })
+  h.emit('tool_call', { toolCallId: 'js-sleep-1', toolName: 'mcp__wc_sleep', parentToolCallId: 'cell' })
+  h.at(10_000)
+  h.emit('tool_approval_resolved', { toolCallId: 'js-sleep-1', approved: true })
+  h.at(13_000)
+  expect(h.emit('tool_result', result('sibling', 'mcp__wc_sleep'))).toEqual({ content: [{ type: 'text', text: `slept\n${NOTE('13s')}` }] })
+})
+
+test('a nested call omp denies at once for lack of a UI marks nothing, since no one was asked', () => {
+  const h = harness()
+  h.emit('tool_execution_start', { toolCallId: 'cell' })
+  h.emit('tool_call', { toolCallId: 'js-sleep-1', toolName: 'mcp__wc_sleep', parentToolCallId: 'cell' })
+  h.emit('tool_approval_resolved', { toolCallId: 'js-sleep-1', approved: false, reason: 'no interactive UI available' })
+  h.at(3_000)
+  expect(h.emit('tool_result', result('cell', 'eval'))).toEqual({ content: [{ type: 'text', text: `slept\n${NOTE('3.0s')}` }] })
+})
+
+test('a job held in one session does not go into another session\'s result', () => {
+  const h = jobEndsMidTurn()
+  h.emit('tool_execution_start', { toolCallId: 'other' }, { session: 'other-session' })
+  h.at(10_000)
+  expect(h.emit('tool_result', result('other', 'read'), { session: 'other-session' })).toBeUndefined()
+  expect(h.emit('tool_result', result('c2', 'mcp__wc_sleep'))).toEqual({
+    content: [{ type: 'text', text: `slept\n${NOTE('4.0s', 'background job j1: 9.0s')}` }],
+  })
+})

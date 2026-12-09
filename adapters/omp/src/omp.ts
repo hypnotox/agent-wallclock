@@ -22,7 +22,8 @@ export interface OmpEvents {
     parentToolCallId?: string
   }
   tool_execution_start: { toolCallId: string }
-  tool_approval_resolved: { toolCallId: string }
+  /** `reason` explains a denial; omp sends `no interactive UI available` when it denied without asking. */
+  tool_approval_resolved: { toolCallId: string; approved?: boolean; reason?: string }
   tool_result: {
     toolCallId: string
     toolName: string
