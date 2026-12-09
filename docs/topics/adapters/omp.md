@@ -41,7 +41,7 @@ The extension lives in `adapters/omp/`. Its `package.json` declares `"omp": { "e
 - `src/index.ts` wires omp's events to it; `src/omp.ts` declares the part of omp's extension API the adapter uses.
 - `bun test` in `adapters/omp/` runs the contract vectors, the decision logic, and the wiring against a stand-in for omp's runner. Removing the approval exclusion, the built-in-timing skip, the nested-call skip, the end of a turn on `awaitingAsyncWork`, the mid-turn check for prompts or completions, or the subagent check each fails at least one test.
 
-Install for a user, from a clone of this repository, then restart omp:
+Install for a user with `omp plugin install github:hypnotox/agent-wallclock`, which reads the `omp.extensions` manifest in the repository's root `package.json` (installed and listed on 2026-12-09; no session was run on that install). From a clone, for development, then restart omp:
 
 ```sh
 omp plugin install ./adapters/omp

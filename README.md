@@ -54,20 +54,18 @@ Then open `/hooks` in a Codex session and trust the two agent-wallclock hooks; u
 
 ### OpenCode
 
-Clone this repository, then add the adapter's folder to the `plugins` list in `~/.config/opencode/opencode.json`, next to any plugins already there:
+From a shell, then restart OpenCode:
 
-```json
-{ "plugins": ["/absolute/path/to/agent-wallclock/adapters/opencode"] }
+```sh
+opencode plugin add git+https://github.com/hypnotox/agent-wallclock.git
 ```
-
-Then restart OpenCode.
 
 ### omp
 
-From a clone of this repository, then restart omp:
+From a shell, then restart omp:
 
 ```sh
-omp plugin install ./adapters/omp
+omp plugin install github:hypnotox/agent-wallclock
 ```
 
 ### Antigravity CLI
@@ -82,7 +80,7 @@ Or from a clone, `agy plugin install <clone>/adapters/antigravity`. Hooks do not
 
 ## Development
 
-[AGENTS.md](AGENTS.md) holds the repository rules. Each adapter lives under `adapters/<harness>/`, and its topic under `docs/topics/adapters/` records how it meets the contract and its checklist results. For the Claude Code adapter:
+[AGENTS.md](AGENTS.md) holds the repository rules. Each adapter lives under `adapters/<harness>/`; the root `package.json` points OpenCode and omp at theirs, so both install from this repository, and its topic under `docs/topics/adapters/` records how it meets the contract and its checklist results. For the Claude Code adapter:
 
 ```sh
 claude plugin validate adapters/claude-code

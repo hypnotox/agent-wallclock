@@ -38,7 +38,7 @@ None visible to the model in direct calls. The shell's `wallTimeSeconds` is stru
 
 ## Implementation
 
-The plugin lives in `adapters/opencode/`. To load it, list the folder in `opencode.json`: `"plugins": ["/absolute/path/to/agent-wallclock/adapters/opencode"]`. `bun test` in that folder runs the unit tests.
+The plugin lives in `adapters/opencode/`. Users install it with `opencode plugin add git+https://github.com/hypnotox/agent-wallclock.git`: the repository's root `package.json` maps `exports["./server"]` to `adapters/opencode/src/server.ts` (verified on 2026-12-09 with a session that annotated `sleep 3`). For development, list the folder in `opencode.json` instead: `"plugins": ["/absolute/path/to/agent-wallclock/adapters/opencode"]`. `bun test` in that folder runs the unit tests.
 
 - `src/format.ts` holds the contract's text, copied from the Claude Code adapter and extended with `incl. approval`; `format.test.ts` checks the duration vectors.
 - `src/result.ts` puts a note at the start of a result: before the text of the first text part, as a new first text part when there is none, or before the output OpenCode would show when there is no content. A failed call's note goes before its error message. It also reads a launch's job ID.
@@ -82,4 +82,3 @@ Overhead: the `ran` to `completed` time of 21 fast read calls had a median of 3 
 - Prompts that a plugin or Code Mode agent sends through the session API count as sent by a person unless they go to a child session or carry automation metadata.
 - If OpenCode rejects a prompt after the hook (an unreadable attachment), its note stays pending and goes with the next prompt (by code reading, not run). Two prompts sent while idle before the turn starts share one report: the second gets none.
 - How the TUI shows the synthetic notes was not inspected.
-- `opencode plugin add` with a Git URL installs the repository root, which has no `package.json`, so only the local-folder install is available.
