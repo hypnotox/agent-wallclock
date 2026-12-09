@@ -97,7 +97,8 @@ A background job is any work that returns at once and reports completion later: 
 A turn runs from the prompt that starts it until the harness stops and waits, whether for the user, a background job, or another agent.
 
 - Every prompt that starts a turn carries the report for the turn immediately before it: its duration, and for a prompt typed by the user also the time from that turn's end to the prompt.
-- A prompt that arrives while a turn runs, typed (steering) or automatic, starts no turn and gets no report.
+- A prompt that joins a running turn, typed (steering) or automatic, starts no turn and gets no report.
+- A prompt the user sends during a turn that the harness holds until the turn ends (a queued prompt) starts the next turn. It gets the report for the turn before it without the reply delay, because the user wrote it before that turn ended.
 - The first prompt of a session gets no report.
 - After a resume, report from state the adapter stored, keyed by session; omit the report when that state is missing. Do not rebuild it from in-memory state that a restart lost.
 - Prompts from a parent agent to its subagent count as automatic.
@@ -110,6 +111,7 @@ When a background completion starts a turn, its prompt carries one note: the pre
 - **Built-in timings win.** Do not annotate a tool or background job whose result already shows the agent its duration. A background total is not a duplicate when the built-in timing covers only part of the job.
 - **Background launches** return at once, so the launching call is never annotated.
 - **Failed calls** are annotated like successful ones when the harness reports them.
+- **Nested calls**, which a running call makes itself (a call from a Code Mode program or an eval cell, a tool command inside a shell), are not annotated: their results go to the calling program, not to the model. The outer call that the model made is annotated as usual. When a nested call's approval wait cannot be removed from the outer call's duration, the outer call is marked `incl. approval`. An outer call that the harness already times keeps its built-in timing.
 - **Subagents** follow the same rules inside their own context. A parent's call that waited on a foreground subagent is an ordinary call, unless its result already shows the duration.
 - Keep state per session, persisted where the turn report needs it after a restart. Some harnesses share one module instance across sessions and subagents.
 
@@ -141,5 +143,7 @@ Record each case as one of: **Pass** (every part of the case passed), **Fail**, 
 | 8 | The first prompt of a session gets no report. After a turn, a typed prompt gets that turn's duration and the reply delay. After a background completion, the automatic prompt gets the duration of the turn that waited and no reply delay. A prompt typed mid-turn gets none. Turn durations agree within 1 s with the harness's own record of the turn, where it has one. | turn report |
 | 9 | After quitting and resuming the session, the first typed prompt gets the correct turn report, and stored annotations of earlier turns are byte-identical in the harness's session storage before and after the resume. With the adapter's stored state deleted before resuming, it gets no report. | all |
 | 10 | A subagent's slow call of 3 s is annotated in the subagent's context and not in the parent's. | tool calls |
+| 11 | A call whose program makes a nested call of 3 s gets one note, on the outer call, and the nested call gets none. Where nested calls can wait on approval, a nested call that waits at least 10 s marks the outer call `incl. approval`, unless the wait is excluded. | tool calls, where the harness has nested calls |
+| 12 | A prompt queued during a turn starts the next turn with that turn's report and no reply delay. | turn report, where the harness queues prompts |
 
 Also measure and record the median added latency per tool call over 20 fast calls, against the same session without the adapter. This is a measurement, not a pass/fail case.
