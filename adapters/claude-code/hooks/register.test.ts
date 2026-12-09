@@ -69,6 +69,17 @@ test('a session that waited on the person counts as having gone idle', async ($,
     .toEqual([note(['previous turn: 7.0s; user replied after 4.0s'])])
 })
 
+test('a subagent turn ending after the main turn does not take the next reply delay', async ($, on) => {
+  engine(on)
+  const clock = mock.clock(on, { now: 1_000_000 })
+  await $.turn.complete(turnDone(7_000))
+  await $.session.state({ status: 'idle' })
+  await $.turn.complete(turnDone(3_000, 'sub-agent'))
+  await clock.advance(4_000)
+  expect((await $.prompt.submit({ text: 'typed', origin: { kind: 'composer' }, wait: false })).context)
+    .toEqual([note(['previous turn: 7.0s; user replied after 4.0s'])])
+})
+
 test('automatic, mid-turn, and subagent prompts', async ($, on) => {
   engine(on)
   mock.clock(on, { now: 1_000_000 })

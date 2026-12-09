@@ -78,9 +78,10 @@ export const register: Register = on => {
   })
 
   on('turn.complete', async ($, e, next) => {
+    // Set before the engine handles the end, so that a change to idle reported meanwhile clears it.
+    if (!e.agentId) busySinceTurnEnd = true
     const result = await next(e)
     if (!e.agentId) {
-      busySinceTurnEnd = true
       const endedAt = await $.clock.now()
       await $.state.set(LAST_TURN, { durationMs: e.durationMs, endedAt }, { lasts: 'transcript' })
     }
