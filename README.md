@@ -16,7 +16,7 @@ The tag marks each note as agent-wallclock's, so the agent never mistakes it for
 | Harness | Status | Tool calls | Background jobs | Turn report |
 |---|---|---|---|---|
 | Claude Code | available | yes | yes | yes |
-| OpenCode | planned | yes | yes | yes |
+| OpenCode | available | yes | yes | yes |
 | omp | planned | yes | yes | yes |
 | Codex | planned | built-in `Wall time` | yes | yes |
 | Antigravity CLI | available | — | built-in | yes |
@@ -40,6 +40,16 @@ claude plugin install agent-wallclock --marketplace hypnotox/agent-wallclock
 ```
 
 Under managed settings or a Team or Enterprise login, Claude Code skips the hooks that time tool calls and background launches for user-installed plugins; only the turn report still works there.
+
+### OpenCode
+
+Clone this repository, then add the adapter's folder to the `plugins` list in `~/.config/opencode/opencode.json`, next to any plugins already there:
+
+```json
+{ "plugins": ["/absolute/path/to/agent-wallclock/adapters/opencode"] }
+```
+
+Then restart OpenCode.
 
 ### Antigravity CLI
 
