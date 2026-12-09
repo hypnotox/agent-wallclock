@@ -1,0 +1,15 @@
+{
+  "artifactDirectoryPath": "/tmp/wcq-LoM4/home/.gemini/antigravity-cli/brain/a386228f-67a1-45f2-8ac7-6fa17d0e58a8",
+  "conversationId": "a386228f-67a1-45f2-8ac7-6fa17d0e58a8",
+  "cwd": "/tmp/wcq-LoM4/home/ws",
+  "hookEventName": "PreInvocation",
+  "initialNumSteps": 7,
+  "invocationNum": 0,
+  "lastUserInput": "Reply with the single word two.\nReply with the single word three.",
+  "modelName": "gemini-4-neon-low",
+  "rootConversationId": "a386228f-67a1-45f2-8ac7-6fa17d0e58a8",
+  "transcriptPath": "/tmp/wcq-LoM4/home/.gemini/antigravity-cli/brain/a386228f-67a1-45f2-8ac7-6fa17d0e58a8/.system_generated/logs/transcript_full.jsonl",
+  "workspacePaths": [
+    "/tmp/wcq-LoM4/home/ws"
+  ]
+}

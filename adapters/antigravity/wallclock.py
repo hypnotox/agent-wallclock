@@ -59,16 +59,22 @@ class LastTurn(NamedTuple):
 
 
 class TurnState(NamedTuple):
-    """One conversation's turns. `started_at` is set while a turn runs."""
+    """One conversation's turns. `started_at` is set while a turn runs.
+
+    `history_used_until` is the send time of the newest entry in agy's prompt history that
+    started a turn, so that each entry starts at most one turn.
+    """
 
     started_at: int | None = None
     last_turn: LastTurn | None = None
+    history_used_until: int | None = None
 
     def to_json(self) -> dict[str, Any]:
         last = self.last_turn
         return {
             "startedAt": self.started_at,
             "lastTurn": None if last is None else {"durationMs": last.duration_ms, "endedAt": last.ended_at},
+            "historyUsedUntil": self.history_used_until,
         }
 
     @staticmethod
@@ -78,24 +84,46 @@ class TurnState(NamedTuple):
             return TurnState()
         started = data.get("startedAt")
         last = data.get("lastTurn")
+        used = data.get("historyUsedUntil")
         last_turn = None
         if isinstance(last, dict) and isinstance(last.get("durationMs"), int) and isinstance(last.get("endedAt"), int):
             last_turn = LastTurn(last["durationMs"], last["endedAt"])
-        return TurnState(started if isinstance(started, int) else None, last_turn)
+        return TurnState(
+            started if isinstance(started, int) else None,
+            last_turn,
+            used if isinstance(used, int) else None,
+        )
 
 
 PromptKind = Literal["person", "automatic"]
 
 
-def start_turn(state: TurnState, now: int, kind: PromptKind) -> tuple[TurnState, str | None]:
+class Prompt(NamedTuple):
+    """The prompt that starts a turn.
+
+    Where agy's prompt history records it, `sent_at` is when the person sent it, and
+    `history_used_until` the send time of its newest history entry. A prompt the TUI
+    merged from several queued messages has one entry per message.
+    """
+
+    kind: PromptKind
+    sent_at: int | None = None
+    history_used_until: int | None = None
+
+
+def start_turn(state: TurnState, now: int, prompt: Prompt) -> tuple[TurnState, str | None]:
     """A turn starts: returns the new state and the note for the turn before it, if any."""
-    started = TurnState(started_at=now, last_turn=state.last_turn)
+    used = state.history_used_until if prompt.history_used_until is None else prompt.history_used_until
+    started = TurnState(started_at=now, last_turn=state.last_turn, history_used_until=used)
     # A turn that never stopped (agy quit mid-turn) has no known end, so there is no
     # report; a stored last turn is older than the turn immediately before this one.
     if state.started_at is not None or state.last_turn is None:
         return started, None
     last = state.last_turn
-    reply_ms = now - last.ended_at if kind == "person" else None
+    # A prompt sent before the last turn ended was queued: the person wrote it without
+    # waiting for that end, so there is no reply delay.
+    queued = prompt.sent_at is not None and prompt.sent_at < last.ended_at
+    reply_ms = now - last.ended_at if prompt.kind == "person" and not queued else None
     return started, note([turn_entry(last.duration_ms, reply_ms)])
 
 
@@ -103,26 +131,36 @@ def stop_turn(state: TurnState, now: int) -> TurnState:
     """agy stopped and waits: the running turn ends."""
     if state.started_at is None:
         return state
-    return TurnState(started_at=None, last_turn=LastTurn(now - state.started_at, now))
+    return state._replace(started_at=None, last_turn=LastTurn(now - state.started_at, now))
 
 
 # --- Prompt origin ---------------------------------------------------------
 
 
-def classify_prompt(steps_newest_first: Iterator[dict[str, Any]]) -> PromptKind:
-    """Tells a prompt a person sent from an automatic one by the steps added since the model last spoke.
+def person_prompt(steps_newest_first: Iterator[dict[str, Any]]) -> str | None:
+    """The content of the prompt a person sent, among the steps added since the model last spoke.
 
     Typed, `-p`, stream-json, and ACP prompts all become a USER_INPUT step with source
     USER_EXPLICIT before the turn's first model call. Background task and subagent
     messages become SYSTEM steps only after that call's hooks have run, and steps that
-    hooks inject are SYSTEM_SDK; neither stops the search.
+    hooks inject are SYSTEM_SDK; neither stops the search. None means an automatic prompt.
     """
     for step in steps_newest_first:
         if step.get("source") == "MODEL":
             break
         if step.get("type") == "USER_INPUT" and step.get("source") == "USER_EXPLICIT":
-            return "person"
-    return "automatic"
+            content = step.get("content")
+            return content if isinstance(content, str) else ""
+    return None
+
+
+_USER_REQUEST = re.compile(r"<USER_REQUEST>\n(.*?)\n</USER_REQUEST>", re.DOTALL)
+
+
+def request_text(content: str) -> str | None:
+    """The text the person sent, which agy wraps in USER_REQUEST in the prompt's step."""
+    match = _USER_REQUEST.match(content)
+    return None if match is None else match.group(1)
 
 
 def read_lines_backwards(path: str, block: int = 65_536) -> Iterator[bytes]:
@@ -156,17 +194,83 @@ def transcript_steps(path: str) -> Iterator[dict[str, Any]]:
             yield step
 
 
-def prompt_kind(payload: dict[str, Any]) -> PromptKind:
+_MAX_HISTORY_SCANNED = 200
+
+
+class HistoryEntry(NamedTuple):
+    sent_at: int
+    text: str
+
+
+def history_entries(history_path: str, conversation_id: str, after: int | None) -> list[HistoryEntry]:
+    """The conversation's entries in agy's prompt history sent after `after`, oldest first.
+
+    The TUI appends `{display, timestamp, conversationId}` when the person presses Enter,
+    also for a message it queues until the running turn ends; stream-json prompts get no
+    entry. Reads at most _MAX_HISTORY_SCANNED lines back from the end.
+    """
+    entries: list[HistoryEntry] = []
+    for count, line in enumerate(read_lines_backwards(history_path)):
+        if count >= _MAX_HISTORY_SCANNED:
+            break
+        entry = json.loads(line)
+        if not isinstance(entry, dict) or entry.get("conversationId") != conversation_id:
+            continue
+        sent, text = entry.get("timestamp"), entry.get("display")
+        if not isinstance(sent, int) or not isinstance(text, str):
+            continue
+        if after is not None and sent <= after:
+            break
+        entries.append(HistoryEntry(sent, text))
+    entries.reverse()
+    return entries
+
+
+def match_history(entries: list[HistoryEntry], request: str) -> tuple[int, int] | None:
+    """The first and last send times of the newest run of entries that make up `request`.
+
+    The TUI joins messages queued during a turn with newlines into one prompt, so a
+    prompt is one entry or several consecutive ones.
+    """
+    for last in reversed(range(len(entries))):
+        first, text = last, entries[last].text
+        while True:
+            if text == request:
+                return entries[first].sent_at, entries[last].sent_at
+            if first == 0 or not request.endswith(text):
+                break
+            first -= 1
+            text = f"{entries[first].text}\n{text}"
+    return None
+
+
+def read_prompt(payload: dict[str, Any], history_path: str, after: int | None) -> Prompt:
+    """Reads how the prompt that starts this turn arrived, and when the person sent it."""
+    conversation_id = payload.get("conversationId")
     root = payload.get("rootConversationId")
-    if root and root != payload.get("conversationId"):
-        return "automatic"  # A subagent's prompts come from its parent.
+    if root and root != conversation_id:
+        return Prompt("automatic")  # A subagent's prompts come from its parent.
     path = payload.get("transcriptPath")
-    if not isinstance(path, str):
-        return "automatic"  # Without the transcript, omit the reply delay.
+    if not isinstance(path, str) or not isinstance(conversation_id, str):
+        return Prompt("automatic")  # Without the transcript, omit the reply delay.
     try:
-        return classify_prompt(transcript_steps(path))
+        content = person_prompt(transcript_steps(path))
     except (OSError, ValueError):
-        return "automatic"
+        return Prompt("automatic")
+    if content is None:
+        return Prompt("automatic")
+    request = request_text(content)
+    if request is None:
+        return Prompt("person")
+    try:
+        entries = history_entries(history_path, conversation_id, after)
+    except (OSError, ValueError):
+        entries = []
+    sent = match_history(entries, request)
+    if sent is None:
+        return Prompt("person")  # Not sent from the TUI, or no history: keep the reply delay.
+    first_sent, last_sent = sent
+    return Prompt("person", sent_at=first_sent, history_used_until=last_sent)
 
 
 # --- Hook entry ------------------------------------------------------------
@@ -198,15 +302,17 @@ class StateStore:
         os.replace(f"{path}.tmp", path)
 
 
-def handle(payload: dict[str, Any], store: StateStore, now: int) -> dict[str, Any]:
-    """Runs one hook event and returns the hook's output."""
+def handle(payload: dict[str, Any], store: StateStore, now: int, history_path: str) -> dict[str, Any]:
+    """Runs one hook event and returns the hook's output. `history_path` is agy's prompt history."""
     event = payload.get("hookEventName")
     conversation_id = payload.get("conversationId")
     if not isinstance(conversation_id, str) or not _CONVERSATION_ID.match(conversation_id):
         return {}
     # PreInvocation fires before every model call; only the turn's first call starts it.
     if event == "PreInvocation" and payload.get("invocationNum", 0) == 0:
-        state, text = start_turn(store.load(conversation_id), now, prompt_kind(payload))
+        state = store.load(conversation_id)
+        prompt = read_prompt(payload, history_path, state.history_used_until)
+        state, text = start_turn(state, now, prompt)
         store.save(conversation_id, state)
         if text is None:
             return {}
@@ -216,12 +322,21 @@ def handle(payload: dict[str, Any], store: StateStore, now: int) -> dict[str, An
     return {}
 
 
+def agy_history_path(plugin_data: str) -> str:
+    """agy's prompt history, two levels above the plugin's data directory.
+
+    PLUGIN_DATA is ~/.gemini/antigravity-cli/plugin_data/<plugin>, and the TUI keeps its
+    history in ~/.gemini/antigravity-cli/history.jsonl.
+    """
+    return os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(plugin_data))), "history.jsonl")
+
+
 def main() -> None:
     payload = json.load(sys.stdin)
     data_dir = os.environ.get("PLUGIN_DATA")
     output: dict[str, Any] = {}
     if isinstance(payload, dict) and data_dir:
-        output = handle(payload, StateStore(data_dir), int(time.time() * 1000))
+        output = handle(payload, StateStore(data_dir), int(time.time() * 1000), agy_history_path(data_dir))
     print(json.dumps(output))
 
 

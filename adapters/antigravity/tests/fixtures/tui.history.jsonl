@@ -1,0 +1,10 @@
+{"display":"Run the shell command sleep 12 in the foreground with WaitMsBeforeAsync 15000, then reply with the single word one.","timestamp":1796781798217,"workspace":"/tmp/wcq-LoM4/home/ws"}
+{"display":"Run the shell command sleep 12 in the foreground with WaitMsBeforeAsync 15000, then reply with the single word one.","timestamp":1796781798217,"workspace":"/tmp/wcq-LoM4/home/ws","conversationId":"b88ba14f-538c-4a20-b443-fdb8e7bbe631"}
+{"display":"Reply with the single word two.","timestamp":1796781799602,"workspace":"/tmp/wcq-LoM4/home/ws","conversationId":"b88ba14f-538c-4a20-b443-fdb8e7bbe631"}
+{"display":"Reply with the single word three.","timestamp":1796781874811,"workspace":"/tmp/wcq-LoM4/home/ws","conversationId":"b88ba14f-538c-4a20-b443-fdb8e7bbe631"}
+{"display":"Start one subagent with the task: Reply with the single word hello and nothing else. Wait for its reply. Then send that same subagent a second message: Reply with the single word bye. Wait for its second reply, then reply to me with the single word done.","timestamp":1796781925234,"workspace":"/tmp/wcq-LoM4/home/ws","conversationId":"b88ba14f-538c-4a20-b443-fdb8e7bbe631"}
+{"display":"/quit","timestamp":1796782134752,"workspace":"/tmp/wcq-LoM4/home/ws","conversationId":"b88ba14f-538c-4a20-b443-fdb8e7bbe631","type":"slash_command"}
+{"display":"Run the shell command sleep 12 in the foreground and wait for it to finish, then reply with the single word one.","timestamp":1796782145571,"workspace":"/tmp/wcq-LoM4/home/ws"}
+{"display":"Run the shell command sleep 12 in the foreground and wait for it to finish, then reply with the single word one.","timestamp":1796782145571,"workspace":"/tmp/wcq-LoM4/home/ws","conversationId":"a386228f-67a1-45f2-8ac7-6fa17d0e58a8"}
+{"display":"Reply with the single word two.","timestamp":1796782147074,"workspace":"/tmp/wcq-LoM4/home/ws","conversationId":"a386228f-67a1-45f2-8ac7-6fa17d0e58a8"}
+{"display":"Reply with the single word three.","timestamp":1796782148524,"workspace":"/tmp/wcq-LoM4/home/ws","conversationId":"a386228f-67a1-45f2-8ac7-6fa17d0e58a8"}

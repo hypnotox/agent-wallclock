@@ -1,0 +1,15 @@
+{
+  "artifactDirectoryPath": "/tmp/wcq-LoM4/home/.gemini/antigravity-cli/brain/b88ba14f-538c-4a20-b443-fdb8e7bbe631",
+  "conversationId": "b88ba14f-538c-4a20-b443-fdb8e7bbe631",
+  "cwd": "/tmp/wcq-LoM4/home/ws",
+  "hookEventName": "PreInvocation",
+  "initialNumSteps": 1,
+  "invocationNum": 0,
+  "lastUserInput": "Run the shell command sleep 12 in the foreground with WaitMsBeforeAsync 15000, then reply with the single word one.",
+  "modelName": "gemini-4-neon-low",
+  "rootConversationId": "b88ba14f-538c-4a20-b443-fdb8e7bbe631",
+  "transcriptPath": "/tmp/wcq-LoM4/home/.gemini/antigravity-cli/brain/b88ba14f-538c-4a20-b443-fdb8e7bbe631/.system_generated/logs/transcript_full.jsonl",
+  "workspacePaths": [
+    "/tmp/wcq-LoM4/home/ws"
+  ]
+}
