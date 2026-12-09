@@ -39,6 +39,8 @@ export type Prompt = {
 // A permission reply is published before the waiting tool resumes, but its event may reach the adapter after a fast
 // tool has already finished. A call that still has an open request waits this long for the reply.
 const REPLY_GRACE_MS = 250
+// The tool through which the model runs a Code Mode program.
+const CODE_MODE_PROGRAM = 'execute'
 const REPLY_POLL_MS = 10
 
 // A call's approval waits: the time some request was open, and the requests open now. A Code Mode program's calls file
@@ -81,8 +83,11 @@ export class Wallclock {
     }
     const approvals = this.#approvals.get(call.id)
     if (approvals) await this.#awaitReplies(approvals)
-    const includesApproval = (approvals?.open.size ?? 0) > 0
-    const ms = this.#host.now() - startedAt - (approvals?.waitedMs ?? 0)
+    // A program's other calls can keep it busy while one of them waits on approval, so its waits cannot be told
+    // apart from work and stay in.
+    const program = call.tool === CODE_MODE_PROGRAM && approvals !== undefined
+    const includesApproval = program || (approvals?.open.size ?? 0) > 0
+    const ms = this.#host.now() - startedAt - (program ? 0 : (approvals?.waitedMs ?? 0))
     this.#forgetApprovals(call.id)
     return isShown(ms) ? note([callEntry(call.tool, ms, { includesApproval })]) : undefined
   }

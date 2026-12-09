@@ -84,6 +84,32 @@ test('approval waits that overlap are left out once', async () => {
   expect(await clock.callNote(call)).toBe(note(['3.0s']))
 })
 
+test('two separate approval waits of one call are both left out', async () => {
+  const { host, clock } = setup()
+  clock.callStarted('c1')
+  await clock.onEvent({ type: 'permission.asked', at: host.time, requestID: 'p1', callID: 'c1' })
+  host.time += 5_000
+  await clock.onEvent({ type: 'permission.replied', at: host.time, requestID: 'p1' })
+  host.time += 1_000
+  await clock.onEvent({ type: 'permission.asked', at: host.time, requestID: 'p2', callID: 'c1' })
+  host.time += 5_000
+  await clock.onEvent({ type: 'permission.replied', at: host.time, requestID: 'p2' })
+  host.time += 2_000
+  expect(await clock.callNote(call)).toBe(note(['3.0s']))
+})
+
+// While one of a program's calls waits on approval, others can keep it busy, so its wait cannot be told apart from
+// work: a 20 s inner call ran beside a 10 s wait of another.
+test('a Code Mode program that waited on an approval keeps its full time, marked as including it', async () => {
+  const { host, clock } = setup()
+  clock.callStarted('c1')
+  await clock.onEvent({ type: 'permission.asked', at: host.time, requestID: 'p1', callID: 'c1' })
+  host.time += 10_000
+  await clock.onEvent({ type: 'permission.replied', at: host.time, requestID: 'p1' })
+  host.time += 10_000
+  expect(await clock.callNote({ ...call, tool: 'execute' })).toBe(note(['20s incl. approval']))
+})
+
 test('a reply that arrives just after the call is still left out', async () => {
   const { host, clock } = setup()
   clock.callStarted('c1')
