@@ -27,16 +27,20 @@ export function register(pi: OmpExtensionAPI, now: () => number): void {
   }
   const storedTurn = (ctx: OmpContext) => lastTurn(ctx.sessionManager.getBranch())
 
+  // omp emits `tool_call` for a nested call before asking its approval, naming the call that made it.
+  pi.on('tool_call', (e, ctx) => {
+    if (e.parentToolCallId !== undefined) timing(ctx).nestedCallStarted(e.toolCallId, e.parentToolCallId)
+  })
   pi.on('tool_execution_start', (e, ctx) => timing(ctx).callStarted(e.toolCallId, now()))
   pi.on('tool_approval_resolved', (e, ctx) => timing(ctx).approvalResolved(e.toolCallId, now()))
 
   pi.on('tool_result', (e, ctx) => {
-    const entry = timing(ctx).callFinished(e.toolCallId, now(), {
+    const entries = timing(ctx).callFinished(e.toolCallId, now(), {
       tool: e.toolName,
       nested: e.parentToolCallId !== undefined,
       job: jobFrame(e.details),
     })
-    return entry === undefined ? undefined : { content: appendNote(e.content, note([entry])) }
+    return entries.length === 0 ? undefined : { content: appendNote(e.content, note(entries)) }
   })
 
   // A job's last frame reaches its launching call as an update once the job has ended.
@@ -44,13 +48,13 @@ export function register(pi: OmpExtensionAPI, now: () => number): void {
     const frame = jobFrame((e.partialResult as { details?: unknown } | undefined)?.details)
     if (!frame || frame.state === 'running') return
     const t = timing(ctx)
-    const jobs = t.jobSettled(e.toolCallId, now(), frame)
     // While a turn runs, omp hands the completion to that turn at a step boundary; a note sent now
-    // could not land beside it without extending the turn, so nothing is sent.
-    if (!jobs || !ctx.isIdle()) return
+    // could not land beside it without extending the turn. The job's entry is held for the next
+    // result or prompt note instead.
+    if (!t.jobSettled(e.toolCallId, now(), frame) || !ctx.isIdle()) return
     // Idle, omp holds the completion for a 1 s delivery window before it starts a turn. Appended now,
     // the note is stored directly ahead of it; `nextTurn` appends without starting a turn.
-    const entries = t.completionEntries(storedTurn(ctx), jobs)
+    const entries = t.completionEntries(storedTurn(ctx))
     if (entries.length > 0) pi.sendMessage(message(entries), { deliverAs: 'nextTurn' })
   })
 
@@ -58,8 +62,8 @@ export function register(pi: OmpExtensionAPI, now: () => number): void {
     if (e.reason !== 'prompt') return undefined
     // A prompt that starts a turn in the main session comes from a person: typed, sent over RPC or
     // the SDK, or given on the command line. Subagent prompts come from the parent agent.
-    const entry = timing(ctx).prompt(now(), storedTurn(ctx), ctx.agent.kind === 'main')
-    return entry === undefined ? undefined : { message: message([entry]) }
+    const entries = timing(ctx).prompt(now(), storedTurn(ctx), ctx.agent.kind === 'main')
+    return entries.length === 0 ? undefined : { message: message(entries) }
   })
 
   pi.on('agent_start', (_e, ctx) => timing(ctx).loopStarted(now()))

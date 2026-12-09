@@ -123,13 +123,84 @@ test('a background completion while idle stores the waiting turn and the job ahe
   }])
 })
 
-test('a completion during a running turn sends nothing', () => {
+const jobFrameOf = (state: 'running' | 'completed', jobId = 'j1') => ({ async: { state, jobId, type: 'eval' } })
+
+// An eval job launched at 0 whose job ends at 9 s while a turn runs; returns the stand-in.
+function jobEndsMidTurn() {
   const h = harness()
   h.emit('before_agent_start', { reason: 'prompt' })
   h.emit('agent_start', {})
-  h.emit('tool_execution_start', { toolCallId: 'c1' })
-  h.emit('tool_result', result('c1', 'eval', { details: { async: { state: 'running', jobId: 'j1', type: 'eval' } } }))
+  h.emit('tool_execution_start', { toolCallId: 'launch' })
+  h.emit('tool_result', result('launch', 'eval', { details: jobFrameOf('running') }))
+  h.at(6000)
+  h.emit('tool_execution_start', { toolCallId: 'c2' })
   h.at(9000)
-  h.emit('tool_execution_update', { toolCallId: 'c1', partialResult: { details: { async: { state: 'completed', jobId: 'j1', type: 'eval' } } } })
+  h.emit('tool_execution_update', { toolCallId: 'launch', partialResult: { details: jobFrameOf('completed') } })
+  return h
+}
+
+test('a job that ends during another call goes into that call\'s result with its full duration, once', () => {
+  const h = jobEndsMidTurn()
+  h.at(10_000)
+  expect(h.emit('tool_result', result('c2', 'mcp__wc_sleep'))).toEqual({
+    content: [{ type: 'text', text: `slept\n${NOTE('4.0s', 'background job j1: 9.0s')}` }],
+  })
+  h.emit('tool_execution_start', { toolCallId: 'c3' })
+  h.at(10_100)
+  expect(h.emit('tool_result', result('c3', 'read'))).toBeUndefined()
   expect(h.sent).toEqual([])
+})
+
+test('a job that ends mid-turn goes into the next result even when that call is not annotated', () => {
+  const h = jobEndsMidTurn()
+  h.at(9100)
+  expect(h.emit('tool_result', result('c2', 'bash'))).toEqual({
+    content: [{ type: 'text', text: `slept\n${NOTE('background job j1: 9.0s')}` }],
+  })
+})
+
+test('a launch and a nested call do not carry a job that ended mid-turn', () => {
+  const h = jobEndsMidTurn()
+  h.emit('tool_execution_start', { toolCallId: 'launch2' })
+  h.at(9500)
+  expect(h.emit('tool_result', result('launch2', 'eval', { details: jobFrameOf('running', 'j2') }))).toBeUndefined()
+  expect(h.emit('tool_result', result('n1', 'read', { parentToolCallId: 'c2' }))).toBeUndefined()
+  h.at(9600)
+  expect(h.emit('tool_result', result('c2', 'read'))).toEqual({
+    content: [{ type: 'text', text: `slept\n${NOTE('3.6s', 'background job j1: 9.0s')}` }],
+  })
+})
+
+test('a job that ends mid-turn with no later result goes into the next prompt\'s note, after the turn report', () => {
+  const h = jobEndsMidTurn()
+  h.at(10_000)
+  h.emit('agent_end', {}, { idle: true })
+  h.at(15_000)
+  expect(h.emit('before_agent_start', { reason: 'prompt' }, { idle: true })).toEqual({
+    message: { customType: 'agent-wallclock', content: NOTE('previous turn: 10s; user replied after 5.0s', 'background job j1: 9.0s'), display: false },
+  })
+  expect(h.sent).toEqual([])
+})
+
+test('a job that ends mid-turn with no later result goes into the next idle completion\'s note', () => {
+  const h = jobEndsMidTurn()
+  h.emit('tool_execution_start', { toolCallId: 'launch2' })
+  h.emit('tool_result', result('launch2', 'eval', { details: jobFrameOf('running', 'j2') }))
+  h.at(10_000)
+  h.emit('agent_end', { willContinue: true, awaitingAsyncWork: true }, { idle: true })
+  h.at(20_000)
+  h.emit('tool_execution_update', { toolCallId: 'launch2', partialResult: { details: jobFrameOf('completed', 'j2') } }, { idle: true })
+  expect(h.sent.map(s => s.message.content)).toEqual([NOTE('previous turn: 10s', 'background job j1: 9.0s', 'background job j2: 11s')])
+})
+
+test('an approval a nested call waited on is marked on the call that made it', () => {
+  const h = harness()
+  h.emit('tool_execution_start', { toolCallId: 'cell' })
+  h.emit('tool_call', { toolCallId: 'js-sleep-1', toolName: 'mcp__wc_sleep', parentToolCallId: 'cell' })
+  h.at(10_000)
+  h.emit('tool_approval_resolved', { toolCallId: 'js-sleep-1' })
+  h.at(13_000)
+  expect(h.emit('tool_result', result('js-sleep-1', 'mcp__wc_sleep', { parentToolCallId: 'cell' }))).toBeUndefined()
+  h.at(13_500)
+  expect(h.emit('tool_result', result('cell', 'eval'))).toEqual({ content: [{ type: 'text', text: `slept\n${NOTE('13s incl. approval')}` }] })
 })

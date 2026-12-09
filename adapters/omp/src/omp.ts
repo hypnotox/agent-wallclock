@@ -15,6 +15,12 @@ export interface OmpEvents {
   before_agent_start: { reason: 'prompt' | 'revive' }
   agent_start: object
   agent_end: { willContinue?: boolean; awaitingAsyncWork?: boolean }
+  tool_call: {
+    toolCallId: string
+    toolName: string
+    /** Set for a call another call made: a tool command inside bash, a tool called from an eval cell. */
+    parentToolCallId?: string
+  }
   tool_execution_start: { toolCallId: string }
   tool_approval_resolved: { toolCallId: string }
   tool_result: {

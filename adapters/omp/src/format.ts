@@ -17,6 +17,10 @@ export function formatDuration(ms: number): string {
 
 export const isShown = (ms: number) => ms >= THRESHOLD_MS
 
+/** A call's entry: its duration, marked when it includes an approval wait that could not be removed. */
+export const callEntry = (ms: number, includesApproval: boolean) =>
+  includesApproval ? `${formatDuration(ms)} incl. approval` : formatDuration(ms)
+
 export const jobEntry = (jobId: string, ms: number) => `background job ${jobId}: ${formatDuration(ms)}`
 
 export function turnEntry(turnMs: number, replyMs?: number): string {

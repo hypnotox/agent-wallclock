@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { appendNote, formatDuration, isShown, jobEntry, note, turnEntry } from './format'
+import { appendNote, callEntry, formatDuration, isShown, jobEntry, note, turnEntry } from './format'
 
 test('durations match the contract vectors', () => {
   const vectors: [number, string][] = [
@@ -18,7 +18,9 @@ test('the threshold is 2 s', () => {
   expect(isShown(2000)).toBe(true)
 })
 
-test('job and turn entries', () => {
+test('call, job, and turn entries', () => {
+  expect(callEntry(3200, false)).toBe('3.2s')
+  expect(callEntry(192000, true)).toBe('3m12s incl. approval')
   expect(jobEntry('bx7k2', 680000)).toBe('background job bx7k2: 11m20s')
   expect(turnEntry(724000, 11400000)).toBe('previous turn: 12m04s; user replied after 3h10m')
   expect(turnEntry(602000)).toBe('previous turn: 10m02s')
