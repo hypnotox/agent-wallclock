@@ -101,6 +101,17 @@ class TurnReportTest(unittest.TestCase):
             '<inserted-context source="agent-wallclock">previous turn: 2.3s</inserted-context>',
         )
 
+    def test_a_prompt_queued_while_idle_keeps_the_reply_delay(self) -> None:
+        # Recorded: a prompt added with thread/queue/add 6 s after the previous turn ended starts at
+        # once: task_complete duration_ms 5210 at 01:58:04.854, task_started at 01:58:10.860. Its
+        # turn_trigger is "queue", the same as the turn before it, whose prompt waited behind a
+        # running turn, so the trigger cannot mark a prompt that Codex held.
+        hook_input, _ = load("queued-while-idle")
+        self.assertEqual(
+            context_of(wallclock.handle(hook_input)),
+            '<inserted-context source="agent-wallclock">previous turn: 5.2s; user replied after 6.0s</inserted-context>',
+        )
+
     def test_a_prompt_steered_into_a_running_turn_gets_no_report(self) -> None:
         hook_input, _ = load("steer")
         self.assertIsNone(wallclock.handle(hook_input))

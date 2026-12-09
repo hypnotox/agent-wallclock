@@ -1,0 +1,6 @@
+{
+ "hook_event_name": "UserPromptSubmit",
+ "session_id": "01a25885-47ac-7693-aba3-bd1c85dc4924",
+ "turn_id": "01a25885-c2aa-7e20-97ef-9dbe12aaa53f",
+ "prompt": "Reply with just the word idle. Do not run any tools."
+}
