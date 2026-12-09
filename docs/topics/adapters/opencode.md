@@ -44,7 +44,7 @@ The plugin lives in `adapters/opencode/`. Users install it with `opencode plugin
 - `src/result.ts` puts a note at the start of a result: before the text of the first text part, as a new first text part when there is none, or before the output OpenCode would show when there is no content. A failed call's note goes before its error message. It also reads a launch's job ID.
 - `src/opencode.ts` types the parts of the plugin API the adapter uses and parses bus events into the facts it reads.
 - `src/wallclock.ts` makes every timing decision with plain numbers; `wallclock.test.ts` drives it through a fake OpenCode.
-- `src/server.ts` wires the hooks and one event subscription to it. Every entry point catches its own errors, so the adapter never fails a prompt or a call.
+- `src/server.ts` wires the hooks and one event subscription to it. Every entry point catches its own errors, so the adapter never fails a prompt or a call. `server.test.ts` runs the plugin's `setup` against a fake plugin context and checks that wiring: the session record's running check, automation metadata, notes on failed calls, and caught errors.
 
 Behavior:
 

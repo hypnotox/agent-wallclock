@@ -130,6 +130,18 @@ test('an execution without a model step, such as a manual compaction, is not a t
   expect(host.notes).toEqual([['s', note(['previous turn: 5.0s; user replied after 40s'])]])
 })
 
+test('a shutdown is no turn end; the previous turn stays the last', async () => {
+  const { host, clock } = setup()
+  await turn(host, clock, 5_000)
+  await clock.onEvent({ type: 'execution.started', at: host.time, sessionID: 's' })
+  await clock.onEvent({ type: 'step.started', sessionID: 's' })
+  host.time += 30_000
+  await clock.onEvent({ type: 'execution.ended', at: host.time, sessionID: 's', shutdown: true })
+  host.time += 10_000
+  await clock.onPrompt({ sessionID: 's', delivery: 'steer', automation: false })
+  expect(host.notes).toEqual([['s', note(['previous turn: 5.0s; user replied after 40s'])]])
+})
+
 test('the turn report comes from stored state after a restart, and is omitted when that state is gone', async () => {
   const host = new FakeOpenCode()
   await turn(host, new Wallclock(host), 5_000)

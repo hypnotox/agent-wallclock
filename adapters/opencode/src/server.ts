@@ -54,7 +54,13 @@ const plugin: Plugin = {
     const stop = new AbortController()
     void listen(ctx, clock, stop.signal)
 
-    await ctx.tool.hook('execute.before', event => clock.callStarted(event.id))
+    await ctx.tool.hook('execute.before', event => {
+      try {
+        clock.callStarted(event.id)
+      } catch (error) {
+        report(error)
+      }
+    })
     await ctx.tool.hook('execute.after', async event => {
       try {
         const job = event.status === 'completed' ? launchedJob(event.result) : undefined
