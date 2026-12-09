@@ -18,7 +18,7 @@ The tag marks each note as agent-wallclock's, so the agent never mistakes it for
 | Claude Code | available | yes | yes | yes |
 | OpenCode | available | yes | yes | yes |
 | omp | planned | yes | yes | yes |
-| Codex | planned | built-in `Wall time` | yes | yes |
+| Codex | available | built-in `Wall time` | yes | at prompts you send |
 | Antigravity CLI | available | — | built-in | yes |
 
 The [annotation contract](docs/topics/annotations.md) defines the format and what each adapter covers.
@@ -40,6 +40,17 @@ claude plugin install agent-wallclock --marketplace hypnotox/agent-wallclock
 ```
 
 Under managed settings or a Team or Enterprise login, Claude Code skips the hooks that time tool calls and background launches for user-installed plugins; only the turn report still works there.
+
+### Codex
+
+Needs Python 3. From a shell:
+
+```sh
+codex plugin marketplace add hypnotox/agent-wallclock
+codex plugin add agent-wallclock@agent-wallclock
+```
+
+Then open `/hooks` in a Codex session and trust the two agent-wallclock hooks; until then they do nothing. Codex asks again after every plugin update.
 
 ### OpenCode
 

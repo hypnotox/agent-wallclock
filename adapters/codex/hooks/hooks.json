@@ -1,0 +1,10 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      { "hooks": [{ "type": "command", "command": "python3 -I \"$PLUGIN_ROOT/hooks/wallclock.py\"", "timeout": 10 }] }
+    ],
+    "PostToolUse": [
+      { "matcher": "Bash", "hooks": [{ "type": "command", "command": "python3 -I \"$PLUGIN_ROOT/hooks/wallclock.py\"", "timeout": 10 }] }
+    ]
+  }
+}

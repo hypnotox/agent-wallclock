@@ -1,0 +1,6 @@
+{
+ "hook_event_name": "UserPromptSubmit",
+ "session_id": "01a25831-6a63-7c52-b79d-35efea49cdfd",
+ "turn_id": "01a25831-f407-71d2-9160-3008c4d7a532",
+ "prompt": "Also include the word steered in your reply."
+}

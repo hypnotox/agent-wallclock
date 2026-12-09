@@ -1,0 +1,11 @@
+{
+ "hook_event_name": "PostToolUse",
+ "session_id": "01a25831-6a63-7c52-b79d-35efea49cdfd",
+ "turn_id": "01a25831-ea69-7200-a262-410b82b3f5ef",
+ "tool_name": "Bash",
+ "tool_input": {
+  "command": "sleep 20; echo bg"
+ },
+ "tool_response": "bg\n",
+ "tool_use_id": "exec-cf925e0e-eeb6-4ede-b788-3b02cbf9a6f1"
+}

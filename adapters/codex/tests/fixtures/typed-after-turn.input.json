@@ -1,0 +1,6 @@
+{
+ "hook_event_name": "UserPromptSubmit",
+ "session_id": "01a25831-6a63-7c52-b79d-35efea49cdfd",
+ "turn_id": "01a25831-7f7a-7fd3-bb45-60c63bf28f1c",
+ "prompt": "Start the shell command 'sleep 20; echo bg' with exec_command (keep the default yield time). When it returns a session ID, do NOT poll it; just reply with the session ID."
+}

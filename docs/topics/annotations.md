@@ -16,7 +16,7 @@ Every adapter shows the agent the same facts in the same format. Adapters share 
 | Claude Code | yes, separate note | yes | yes |
 | OpenCode | yes, inside the result | yes | yes |
 | omp | yes, inside the result | yes | yes |
-| Codex | no: built-in `Wall time` on most tools | yes | yes |
+| Codex | no: built-in `Wall time` on most tools | yes | at prompts a person sends: Codex fires no prompt hook for automatic turns |
 | Antigravity | no | no: built-in `Duration` | yes |
 
 ## What the agent sees

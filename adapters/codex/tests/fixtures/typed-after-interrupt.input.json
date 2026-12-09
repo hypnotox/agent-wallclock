@@ -1,0 +1,6 @@
+{
+ "hook_event_name": "UserPromptSubmit",
+ "session_id": "01a2583b-ec5b-7852-9c18-f8eba476c9c9",
+ "turn_id": "01a2583c-138f-7300-83d7-db52ec0ccad3",
+ "prompt": "Reply with just the word next. Do not run any tools."
+}

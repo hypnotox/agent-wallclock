@@ -1,0 +1,11 @@
+{
+  "name": "agent-wallclock",
+  "interface": { "displayName": "agent-wallclock" },
+  "plugins": [
+    {
+      "name": "agent-wallclock",
+      "source": { "source": "local", "path": "./adapters/codex" },
+      "category": "Productivity"
+    }
+  ]
+}
