@@ -1,0 +1,10 @@
+{
+  "name": "agent-wallclock",
+  "version": "0.1.0",
+  "description": "Shows coding agents how long their slow tool calls, background jobs, and turns took.",
+  "license": "AGPL-3.0-only",
+  "private": true,
+  "type": "module",
+  "exports": { "./server": "./adapters/opencode/src/server.ts" },
+  "omp": { "extensions": ["./adapters/omp/src/index.ts"] }
+}
