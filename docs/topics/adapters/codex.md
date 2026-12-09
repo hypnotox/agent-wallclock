@@ -7,84 +7,91 @@ paths: ['adapters/codex/**']
 
 # Codex adapter
 
-Researched on Codex CLI 0.174.0 from the [hooks docs](https://developers.openai.com/codex/hooks), the `openai/codex` source at tag `rust-v0.174.0`, and trials with `codex exec` and with `codex app-server` driven over stdio, the way Paseo drives it.
+**Coverage:** Background jobs and turn reports for user prompts (see [native adapters, trimmed per harness](../../decisions/native-adapters-not-paseo.md)). Tool calls are left to Codex's built-in timings.
 
-Coverage: background jobs and the turn report, as the [adapter decision](../../decisions/native-adapters-not-paseo.md) explains. Tool calls are left to Codex's built-in timings.
+Researched on Codex CLI 0.174.0 from the [hooks docs](https://developers.openai.com/codex/hooks), `openai/codex` at tag `rust-v0.174.0`, and trials with `codex exec` and `codex app-server` over stdio (as Paseo drives it).
 
 ## Mechanism
 
-Hooks are configured in `hooks.json` (user, project, or a plugin's `hooks/hooks.json` next to `.codex-plugin/plugin.json`). A `command` hook runs as `$SHELL -lc '<command>'` per event, with `PLUGIN_ROOT` set to the installed plugin's directory. The hook input carries `session_id`, `turn_id`, and `transcript_path`, the session's rollout file, which Codex appends to as the session runs.
+Plugins declare `command` hooks in `hooks/hooks.json` beside `.codex-plugin/plugin.json`. Each hook runs as `$SHELL -lc '<command>'` with `PLUGIN_ROOT` set. Stdin JSON includes `session_id`, `turn_id`, and `transcript_path` (the append-only rollout file).
 
-- **Approval:** plugin hooks stay inactive until approved in `/hooks`. Approval stores the hook's hash and the plugin's content hash in `config.toml` under `[hooks.state]`; any change to any file in the plugin marks its hooks `modified`, so every update needs a new approval (verified with `hooks/list`). `codex exec` skips unapproved hooks without a warning.
-- **Placement:** a hook cannot append to a tool result (`decision: "block"` replaces it). PostToolUse `additionalContext` becomes a developer message stored after the call and before its output. That is the closest place the harness allows; it deviates from "directly after the result".
-- **Turn report:** UserPromptSubmit `additionalContext` is stored as a developer message right after the prompt.
-- **Persistence:** both kinds of note are stored in the rollout. After a resume the rollout's earlier bytes were identical and the next request reused the cached prefix.
-- **Code mode:** every model in the catalog Codex fetched in the trials runs in code mode: the model calls `exec_command` and `write_stdin` from JavaScript cells of the `exec` tool. Hooks still fire per inner call, with `tool_name` `Bash` for both.
+- **Approval:** Plugin hooks do nothing until trusted in `/hooks`. Trust stores both the hook hash and the plugin's full content hash in `config.toml` under `[hooks.state]`, so any plugin file change marks hooks `modified` and requires re-approval (verified with `hooks/list`). `codex exec` silently skips unapproved hooks.
+- **Tool placement:** Hooks cannot append to tool results (`decision: "block"` replaces them). `PostToolUse` `additionalContext` is stored as a developer message *after* the call and *before* its output—the closest position Codex allows (deviates from "directly after the result").
+- **Turn report placement:** `UserPromptSubmit` `additionalContext` is stored as a developer message directly after the prompt.
+- **Persistence:** Both note types live in the rollout. On resume, earlier rollout bytes stay identical and requests reuse the cached prefix.
+- **Code mode:** Every model in the catalog fetched during trials ran in code mode (calling `exec_command` and `write_stdin` from JavaScript `exec` cells). Hooks still fire per inner call with `tool_name: "Bash"` for both.
 
-### Which prompts fire UserPromptSubmit
+### Which prompts fire `UserPromptSubmit`
 
-The hook fires for prompts that are user input: the first prompt of a turn sent from the terminal, `codex exec`, an app-server client's `turn/start` (Paseo), or either prompt queue, and a prompt steered into a running turn (`turn/steer`), which carries the running turn's `turn_id`. All of these come from a person. Trials covered all of these paths.
+| Prompt path | Fires `UserPromptSubmit`? | Notes |
+|---|---|---|
+| Terminal, `codex exec`, `app-server` `turn/start` (Paseo) | Yes | Starts a turn. |
+| Steered mid-turn (`turn/steer`) | Yes | Carries the running turn's `turn_id`. |
+| Terminal queue (`Tab`) | Yes | Sent via `turn/start` at turn end with `turn_trigger: "user"` (identical to an idle prompt). |
+| App-server queue (`thread/queue/add`, `codex queue`) | Yes | Uses `turn_trigger: "queue"` both when held behind a turn and when added while idle. |
+| Goal continuations, daemon recovery, parent↔subagent messages | No | Verified for `goal` and `spawn_agent` / `followup_task`; background completions start no turn either. |
 
-Codex has two prompt queues, and neither tells a hook whether it held the prompt behind a running turn:
-
-- The terminal keeps a prompt queued with Tab during a turn and sends it with `turn/start` when the turn ends. Its `task_started` has `turn_trigger` `user`, like a prompt typed while idle.
-- The app-server's queue (`thread/queue/add`, an experimental method, which `codex queue` also uses) starts its first prompt with `turn_trigger` `queue` when a turn ends, and after an interrupt only on `thread/queue/start` (from the source). A prompt added while the thread is idle starts at once, with the same trigger.
-
-The hook input has the same fields in every case. Only timing differs: in the trials a held prompt's turn started 4–5 ms after the previous turn ended.
-
-Automatic turns start with other input and fire no UserPromptSubmit: goal continuations (`turn_trigger` `goal`, verified), recovery after a daemon restart (`daemon_recovery`), and messages between a parent agent and its subagent (verified with `spawn_agent` and `followup_task`). A background command's end starts no turn; the agent sees it only when it polls.
-
-UserPromptSubmit runs after Codex records the new turn's `task_started` and before it records the prompt. So a prompt that starts a turn finds no items of its turn in the rollout yet, while a steered prompt finds the turn's earlier items.
+- **Timing vs. rollout:** `UserPromptSubmit` fires *after* Codex writes the new turn's `task_started` and *before* it writes the prompt. A new turn therefore has no items in the rollout yet, whereas a steered prompt sees earlier items of that turn.
+- **No queued-prompt marker:** Neither prompt queue marks held prompts in the hook input; only the gap between previous turn end and `task_started` differs (4–5 ms in trials).
 
 ## Background jobs
 
-`exec_command` returns a session ID when the command outlasts its yield window (`yield_time_ms`, default 10 s, clamped to 0.25–30 s). That session ID is what the agent sees as the job's ID. Launching fires no PostToolUse. When a later `write_stdin` poll sees the exit, PostToolUse fires with the launching call's id (`exec-…`) as `tool_use_id`.
-
-Codex records the command's end as an `item_completed` record of type `CommandExecution` with `process_id` (the session ID), `duration`, and `started_at_ms`, written when the process ends, or after the poll that saw the exit releases the process. Before a model step, when the sessions the agent can poll have changed, Codex records a `command_sessions` world-state record: a session appears as running, or as exited and uncollected, and is removed once collected. A command that ends within its yield window is never listed, and its result already shows `Wall time`.
-
-The recorded duration starts once the process is running and registered, so it ran about 0.13 s short of the `sleep` length in every trial: a background `sleep 12` shows as `11s`.
+- **Launch:** `exec_command` returns a session ID (the job ID shown to the agent) when a command exceeds `yield_time_ms` (default 10 s, clamped to 0.25–30 s). Launching fires no `PostToolUse`.
+- **Completion:** When a later `write_stdin` poll collects the exit, `PostToolUse` fires with the launching call's `exec-…` ID as `tool_use_id`.
+- **Rollout records:** Codex writes an `item_completed` (`CommandExecution`) record with `process_id`, `duration`, and `started_at_ms` when the process ends or is released. Before a model step, changed pollable sessions appear in a `command_sessions` world-state record (commands finishing within `yield_time_ms` never appear there and already show `Wall time`).
+- **Duration offset:** Recorded duration begins after process registration, running ~0.13 s short of wall time in trials (e.g. a background `sleep 12` records `11s`).
 
 ## Built-in timings
 
-The model already sees `Wall time` on `exec_command` and `write_stdin`, MCP tools, `apply_patch`, the legacy shell tool, and code-mode `exec` cells and `wait` calls; code-mode results also carry `wall_time_seconds`. Tool search, collaboration, and subagent tools have no built-in timing and stay unannotated.
+Codex already shows `Wall time` on `exec_command`, `write_stdin`, MCP tools, `apply_patch`, legacy shell, and code-mode `exec` cells / `wait` calls (`wall_time_seconds`). Tool search, collaboration, and subagent tools have no built-in timing and remain unannotated.
 
 ## Subagents
 
-Tool hooks fire inside subagents with `agent_id` and `agent_type`, and `transcript_path` points to the subagent's own rollout, so a subagent's job notes land only there (verified). A forked subagent's rollout starts with a copy of the parent's history.
+Tool hooks fire inside subagents with `agent_id` and `agent_type`, pointing `transcript_path` at the subagent's own rollout—so job notes stay isolated there (verified). Forked subagents start with a copy of the parent rollout.
 
 ## Implementation
 
-The plugin lives in `adapters/codex/`: `.codex-plugin/plugin.json`, `hooks/hooks.json`, and one script, `hooks/wallclock.py`, run as `python3 -I "$PLUGIN_ROOT/hooks/wallclock.py"` (standard library only) for UserPromptSubmit and for PostToolUse with the matcher `Bash`. It keeps no state of its own: everything comes from the rollout. The repository's `.agents/plugins/marketplace.json` lists it, which `codex plugin marketplace add hypnotox/agent-wallclock` reads in preference to `.claude-plugin/marketplace.json`; the README's install lines were verified on 2026-12-09 in a throwaway `CODEX_HOME`.
+Lives in `adapters/codex/` (`.codex-plugin/plugin.json`, `hooks/hooks.json`, `hooks/wallclock.py`), listed in `.agents/plugins/marketplace.json` (read by `codex plugin marketplace add hypnotox/agent-wallclock` ahead of `.claude-plugin/marketplace.json`). Both `UserPromptSubmit` and `PostToolUse` (`Bash`) run `python3 -I "$PLUGIN_ROOT/hooks/wallclock.py"` using only the standard library.
 
-- The script reads the rollout backwards from its end in 64 KiB chunks and parses only lines that contain the record types or ids it looks for, at most 8 MiB back.
-- **Turn report:** walking back from the end, an `item_completed` or `token_usage_record` of the prompt's own turn means the prompt was steered into a running turn, and it gets no report. Otherwise the record before the turn's `task_started` that ended a turn (`task_complete`, or `turn_aborted` for an interrupt) gives the previous turn's `duration_ms`. The reply delay runs from that record's timestamp to the new turn's `task_started`. A prompt with `agent_id` would come from a parent agent and gets no reply delay; no such prompt fired the hook in trials. No previous turn, as for a session's first prompt, means no report.
-- **Background jobs:** for a `Bash` PostToolUse, the script finds the `CommandExecution` item with the hook's `tool_use_id`. It reports `background job <process_id>: <duration>` when a `command_sessions` record from the job's start onwards lists that session and the duration is 2 s or more. If the item is not recorded yet, it re-reads every 25 ms for up to 0.5 s.
-- `tests/test_wallclock.py` (`python3 -m unittest` in `adapters/codex`) checks the contract's duration vectors and the decisions against rollouts recorded in the trials below (`tests/fixtures/`, cut at the moment the hook ran and scrubbed): first prompt, typed prompt, prompt added to the app-server's queue while idle, interrupted turn, a previous turn whose end record is missing, steering, jobs ended while idle, during a poll, and during another call, a foreground command, and a completion recorded after the hook started.
+### Behavior
+
+- **Stateless:** Reads everything directly from `transcript_path`—walking backwards in 64 KiB chunks (at most 8 MiB) and parsing only lines matching target record types or IDs.
+- **Turn reports:** If an `item_completed` or `token_usage_record` already exists for the current `turn_id`, the prompt was steered and gets no report. Otherwise, the preceding turn-end record (`task_complete`, or `turn_aborted` after an interrupt) supplies `duration_ms`, and the reply delay spans from its timestamp to `task_started`. Prompts with `agent_id` omit reply delay (none fired the hook in trials). First prompts (no previous turn) get no report.
+- **Background jobs:** On `Bash` `PostToolUse`, locates the `CommandExecution` item for `tool_use_id` (re-reading every 25 ms for up to 0.5 s if not flushed yet). Emits `background job <process_id>: <duration>` if a `command_sessions` record from the job's start onward listed that session and duration ≥ 2 s.
+
+### Development and testing
+
+- **Unit tests:** `python3 -m unittest` in `adapters/codex/` (`tests/test_wallclock.py`) verifies duration vectors and scrubbed trial rollouts (`tests/fixtures/`): first/typed/queued-idle prompts, interrupted turns, missing turn-end records, steering, jobs finishing idle/during poll/during another call, foreground commands, and delayed completion writes.
+- **Install verification:** The README's marketplace install lines were verified on 2026-12-09 in a throwaway `CODEX_HOME`.
 
 ## Checklist results
 
-Codex CLI 0.174.0, 2026-12-09, model `gpt-6-luna` at low effort, Python 3.14 (the tests also pass on 3.12 and 3.13). The plugin was installed from a local marketplace into an isolated `CODEX_HOME` with `codex plugin marketplace add <dir>` and `codex plugin add agent-wallclock@agent-wallclock`, and its hooks were trusted through `config/batchWrite`, as `/hooks` does. Sessions ran through `codex app-server` (`thread/start`, `turn/start`, `turn/steer`, `turn/interrupt`, `thread/goal/set`, `thread/resume`, `thread/queue/add`), `codex exec` / `codex exec resume`, and the terminal UI (`codex --no-daemon`) driven through a pseudo-terminal. Test tools: `exec_command` running `sleep N` with `yield_time_ms` 20000–30000 for foreground calls, and with `yield_time_ms` 1000 to send it to the background; `write_stdin` with empty input to collect it. Cases 2–5, 10, and 11 cover tool calls, which this adapter does not annotate.
+- **Environment:** Codex CLI 0.174.0, 2026-12-09, model `gpt-6-luna` (low effort), Python 3.14 (unit tests also pass on 3.12 and 3.13). Isolated `CODEX_HOME`, local marketplace install, hooks trusted via `config/batchWrite`.
+- **Session modes:** `codex app-server`, `codex exec` / `codex exec resume`, and terminal UI (`codex --no-daemon` over PTY).
+- **Test tools:** `exec_command` (`sleep N`) with `yield_time_ms` 20000–30000 (foreground) or 1000 (background), plus `write_stdin` with empty input to collect.
 
-| # | Result |
-|---|---|
-| 1 | Pass: `echo fast` got no note. |
-| 6 | Pass: background `sleep 12` and `sleep 15` got no note at launch. The `sleep 12` ended during a foreground `sleep 15` of the same turn; the poll after it got `background job 93973: 11s`. The `sleep 15` ended while the session was idle; the poll in the next turn got `background job 69214: 14s`. In an earlier session with the same decision code, a subagent's background `sleep 12` got `background job 3816: 11s` in its own rollout only. |
-| 7 | Pass: foreground `sleep 4` (`Wall time 4.0 seconds`) and `sleep 8`, which code mode split into a cell and a `wait`, got no note. |
-| 8 | Pass: the first prompt got none. Typed prompts got `previous turn: 4.1s; user replied after 2.0s`, `previous turn: 22s; user replied after 2.0s`, and, after a 22 s pause, `previous turn: 3.1s; user replied after 22s`; after an interrupt, `previous turn: 7.0s; user replied after 3.0s`. A prompt steered in mid-turn got none. A goal continuation, Codex's automatic turn, fired no hook and got no report; the typed prompt after it got `previous turn: 4.6s; user replied after 40s`. Each duration is the `duration_ms` of the harness's own `task_complete` or `turn_aborted` record. Background completions start no turn in Codex, so the automatic-prompt case after a completion does not arise. |
-| 9 | Pass: after quitting the app-server and resuming with `thread/resume`, the first typed prompt got `previous turn: 0.8s; user replied after 12s`, and the request read 21632 of 24006 input tokens from the cache. A following `codex exec resume` of the same session got `previous turn: 3.4s; user replied after 4.7s` (21504 of 27174 cached). Both times the rollout's earlier bytes, notes included, were identical. The deleted-state case does not arise separately: the adapter's state is the rollout itself. |
-| 12 | Deviation (see [Gaps](#gaps)): a prompt queued with Tab in the terminal about 8 s before the turn ended got `previous turn: 13s; user replied after 0.0s`, and one added with `thread/queue/add` about 11 s before the turn ended got `previous turn: 14s; user replied after 0.0s`. A prompt added with `thread/queue/add` 6 s after a turn ended started at once and correctly got `previous turn: 5.2s; user replied after 6.0s`; a prompt typed in the terminal after a 22 s pause got `previous turn: 1.8s; user replied after 22s`. |
+| # | Status | Details |
+|---|---|---|
+| 1 | **Pass** | `echo fast` got no note. |
+| 2–5, 10, 11 | **Does not arise** | This adapter does not annotate tool calls. |
+| 6 | **Pass** | Background `sleep 12` and `sleep 15` got no launch note. `sleep 12` finishing during foreground `sleep 15` got `background job 93973: 11s`; `sleep 15` finishing while idle got `background job 69214: 14s`. Subagent background `sleep 12` got `background job 3816: 11s` in its own rollout only. |
+| 7 | **Pass** | Foreground `sleep 4` (`Wall time 4.0 seconds`) and `sleep 8` (split into code-mode cell + `wait`) got no note. |
+| 8 | **Pass** | First prompt got none. Typed prompts got `previous turn: 4.1s; user replied after 2.0s`, `22s` / `2.0s`, `3.1s` / `22s`, and post-interrupt `7.0s` / `3.0s`. Steered mid-turn prompt got none. Goal continuation fired no hook; next typed prompt reported it (`4.6s` / `40s`). Durations come from `task_complete` / `turn_aborted`. Background completions start no turn. |
+| 9 | **Pass** | `thread/resume` got `previous turn: 0.8s; user replied after 12s` (21,632 / 24,006 input tokens cached); `codex exec resume` got `3.4s` / `4.7s` (21,504 / 27,174 cached). Earlier rollout bytes stayed identical. Deleted-state case does not arise separately (the rollout is the state). |
+| 12 | **Deviation** | Prompts queued via terminal `Tab` (~8 s early) and `thread/queue/add` (~11 s early) got `previous turn: 13s; user replied after 0.0s` and `14s` / `0.0s` (see [Gaps](#gaps)). Idle `thread/queue/add` (6 s pause) and idle terminal prompt (22 s pause) kept accurate reply delays (`6.0s`, `22s`). |
 
-Approval: before trust, two `codex exec` turns got no notes; after trust, the next prompt got its report. Reinstalling the changed plugin turned both hooks `modified` until trusted again.
+### Approval and overhead
 
-Overhead, over 20 fast `exec_command` calls in one turn, all with their completion recorded before the hook ran: Codex's own `hook/completed` times for the PostToolUse hook had a median of 15 ms (14–17 ms). The time from each call to its output had a median of 44.5 ms with the adapter and 30.0 and 31.5 ms in two runs without it, so the adapter adds about 15 ms per `Bash` call; other tools start no hook. Each prompt adds one UserPromptSubmit run, median 15 ms (14–18 ms over 11 prompts).
+- **Approval gate:** Untrusted hooks produced no notes across two `codex exec` turns; trusting enabled notes immediately; reinstalling a changed plugin marked both hooks `modified` until re-trusted.
+- **Tool overhead (20 fast `exec_command` calls with records present):** `hook/completed` median **15 ms** (14–17 ms); call-to-output median **44.5 ms** vs. **30.0–31.5 ms** without the adapter (~15 ms added per `Bash` call; other tools start no hook).
+- **Prompt overhead (11 prompts):** `UserPromptSubmit` median **15 ms** (14–18 ms).
 
 ## Gaps
 
-- Automatic turns (goal continuations, daemon recovery, a subagent's turns) fire no UserPromptSubmit, so they get no turn report. The next prompt from a person still reports the automatic turn before it.
-- Only jobs the agent polls get a note; Codex does not tell the agent when a job ends. A job whose end was recorded more than 8 MiB before the poll gets no note.
-- The recorded duration runs about 0.13 s short of the process's life, so a note can show one unit less than the command's nominal length.
-- A prompt steered into an automatic turn before that turn's first model step completes looks like a turn start and would get a report (not run).
-- Not run: the legacy shell tool and direct (non-code) tool mode, `/compact` and `/review` turns (a compaction recorded as a turn would be reported as the previous turn), Guardian review threads, Windows (no `commandWindows` command), and threads in a non-local store, where `transcript_path` is null and the adapter adds nothing.
-- The approval in `/hooks` itself was not run in the terminal UI; trials wrote the same `[hooks.state]` entries through the app-server.
-- A `Bash` PostToolUse whose call has no `item_completed` record yet polls the rollout for 0.5 s before giving up (525 ms measured with a synthetic ID). The trialed calls all had the record, so the 15 ms overhead is measured only for them; whether the legacy shell tool, direct tool mode, or a poll of a still-running job hits the wait is not run.
-- A prompt queued during a turn gets a reply delay measured from that turn's end to the moment Codex started it, `0.0s` in the trials, though the person wrote it earlier (checklist case 12). Codex marks no held prompt (see [Which prompts fire UserPromptSubmit](#which-prompts-fire-userpromptsubmit)), and telling one apart by the short gap would also drop the reply delay from prompts sent just after a turn ended.
+- **Automatic turns:** Goal continuations, daemon recovery, and subagent turns fire no `UserPromptSubmit` and get no turn report (the next user prompt still reports the automatic turn before it).
+- **Unpolled / distant jobs:** Only polled jobs get notes, and jobs whose completion lies more than 8 MiB before the poll are missed.
+- **0.13 s duration offset:** Codex's recorded duration starts after process registration, so notes can read one unit below the command's nominal length.
+- **Early steer into automatic turn:** Steering into an automatic turn before its first model step finishes looks like a turn start and would emit a report (not run).
+- **Queued-prompt reply delay (case 12):** Codex does not mark held prompts, so queued prompts report `user replied after 0.0s`. Filtering by short gap would falsely strip reply delays from fast human replies.
+- **Unflushed `item_completed` poll cost:** A `Bash` `PostToolUse` without an `item_completed` record polls the rollout for 0.5 s (525 ms measured with a synthetic ID). Unverified whether legacy shell, direct tool mode, or polling a still-running job hits this wait.
+- **Untrialed environments:** Legacy shell tool, direct (non-code) tool mode, `/compact` and `/review` turns (compaction recorded as a turn would be reported as previous turn), Guardian review threads, interactive `/hooks` UI (trials used `config/batchWrite`), Windows (no `commandWindows`), and non-local session stores (`transcript_path: null`).
