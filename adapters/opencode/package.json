@@ -5,12 +5,28 @@
   "license": "AGPL-3.0-only",
   "author": "hypnotox",
   "homepage": "https://github.com/hypnotox/agent-wallclock",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hypnotox/agent-wallclock.git",
+    "directory": "adapters/opencode"
+  },
+  "bugs": {
+    "url": "https://github.com/hypnotox/agent-wallclock/issues"
+  },
+  "keywords": [
+    "opencode-plugin",
+    "opencode",
+    "agent",
+    "timing"
+  ],
   "type": "module",
-  "private": true,
-  "keywords": ["opencode-plugin"],
   "exports": {
     "./server": "./src/server.ts"
   },
+  "files": [
+    "src",
+    "!src/**/*.test.ts"
+  ],
   "scripts": {
     "test": "bun test"
   }
