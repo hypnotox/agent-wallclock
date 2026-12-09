@@ -82,3 +82,4 @@ Overhead: the `ran` to `completed` time of 21 fast read calls had a median of 3 
 - Prompts that a plugin or Code Mode agent sends through the session API count as sent by a person unless they go to a child session or carry automation metadata.
 - If OpenCode rejects a prompt after the hook (an unreadable attachment), its note stays pending and goes with the next prompt (by code reading, not run). Two prompts sent while idle before the turn starts share one report: the second gets none.
 - How the TUI shows the synthetic notes was not inspected.
+- Approval waits are tracked by the waiting call's ID. If a call made by a Code Mode program can wait on approval, the parent `execute` call's duration includes that wait without `incl. approval`. Whether such calls ask for approval was not checked.
