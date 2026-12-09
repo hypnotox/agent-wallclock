@@ -187,6 +187,26 @@ class RecordedPromptSendTimeTest(unittest.TestCase):
         prompt = wallclock.read_prompt(recorded("tui-queued"), str(NO_HISTORY), FIRST_SENT)
         self.assertEqual(prompt, Prompt("person"))
 
+    def test_unreadable_history_lines_are_skipped(self) -> None:
+        # Another program's half-written line, or any line that is not JSON, costs only itself.
+        with tempfile.TemporaryDirectory() as tmp:
+            history = Path(tmp) / "history.jsonl"
+            lines = HISTORY.read_text().splitlines(keepends=True)
+            history.write_text("".join(lines[:-1]) + "not json\n" + lines[-1] + '{"display":"partial wri')
+            prompt = wallclock.read_prompt(recorded("tui-queued"), str(history), FIRST_SENT)
+        self.assertEqual(prompt, Prompt("person", QUEUED_SENT, QUEUED_SENT))
+
+    def test_the_newest_of_identical_unused_entries_is_used(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            history = Path(tmp) / "history.jsonl"
+            queued = next(
+                json.loads(line) for line in HISTORY.read_text().splitlines() if '"timestamp":%d' % QUEUED_SENT in line
+            )
+            again = dict(queued, timestamp=QUEUED_SENT + 500)
+            history.write_text(HISTORY.read_text() + json.dumps(again) + "\n")
+            prompt = wallclock.read_prompt(recorded("tui-queued"), str(history), FIRST_SENT)
+        self.assertEqual(prompt, Prompt("person", QUEUED_SENT + 500, QUEUED_SENT + 500))
+
     def test_queued_prompts_merged_into_one_have_the_first_send_time(self) -> None:
         # The TUI joins prompts queued during one turn with newlines and sends them as one.
         prompt = wallclock.read_prompt(recorded("tui-merged"), str(HISTORY), MERGED_FIRST_SENT)

@@ -213,7 +213,10 @@ def history_entries(history_path: str, conversation_id: str, after: int | None) 
     for count, line in enumerate(read_lines_backwards(history_path)):
         if count >= _MAX_HISTORY_SCANNED:
             break
-        entry = json.loads(line)
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            continue  # a half-written or foreign line costs only itself
         if not isinstance(entry, dict) or entry.get("conversationId") != conversation_id:
             continue
         sent, text = entry.get("timestamp"), entry.get("display")
