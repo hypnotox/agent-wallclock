@@ -1,0 +1,15 @@
+{
+  "artifactDirectoryPath": "/tmp/wcprobe/home3/.gemini/antigravity-cli/brain/826d5873-e2e2-4a94-9fc6-16bc64ee3ac7",
+  "conversationId": "826d5873-e2e2-4a94-9fc6-16bc64ee3ac7",
+  "cwd": "/tmp/wcprobe/home3/ws",
+  "hookEventName": "PreInvocation",
+  "initialNumSteps": 1,
+  "invocationNum": 0,
+  "lastUserInput": "Run the shell command 'echo fast' in the foreground. Then start the shell command 'sleep 6' in the background with WaitMsBeforeAsync 0 and end your turn immediately without waiting or polling. When notified that it finished, reply with the single word finished.",
+  "modelName": "gemini-4-neon-low",
+  "rootConversationId": "826d5873-e2e2-4a94-9fc6-16bc64ee3ac7",
+  "transcriptPath": "/tmp/wcprobe/home3/.gemini/antigravity-cli/brain/826d5873-e2e2-4a94-9fc6-16bc64ee3ac7/.system_generated/logs/transcript_full.jsonl",
+  "workspacePaths": [
+    "/tmp/wcprobe/home3/ws"
+  ]
+}

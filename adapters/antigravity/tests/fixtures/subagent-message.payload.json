@@ -1,0 +1,15 @@
+{
+  "artifactDirectoryPath": "/tmp/wcprobe/home3/.gemini/antigravity-cli/brain/49cc377d-4179-4422-aec5-cde5f97cc13c",
+  "conversationId": "49cc377d-4179-4422-aec5-cde5f97cc13c",
+  "cwd": "/tmp/wcprobe/home3/ws",
+  "hookEventName": "PreInvocation",
+  "initialNumSteps": 4,
+  "invocationNum": 0,
+  "lastUserInput": "Start one subagent whose whole task is to reply with the single word hi. Wait for its answer, then send that same subagent a second message asking it to reply with the single word again, wait for its answer, and then reply with the single word done.",
+  "modelName": "gemini-4-neon-low",
+  "rootConversationId": "49cc377d-4179-4422-aec5-cde5f97cc13c",
+  "transcriptPath": "/tmp/wcprobe/home3/.gemini/antigravity-cli/brain/49cc377d-4179-4422-aec5-cde5f97cc13c/.system_generated/logs/transcript_full.jsonl",
+  "workspacePaths": [
+    "/tmp/wcprobe/home3/ws"
+  ]
+}

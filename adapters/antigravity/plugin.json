@@ -1,0 +1,9 @@
+{
+  "name": "agent-wallclock",
+  "version": "0.1.0",
+  "description": "Shows the agent how long its previous turn took and how long you took to reply.",
+  "author": { "name": "hypnotox" },
+  "homepage": "https://github.com/hypnotox/agent-wallclock",
+  "repository": "https://github.com/hypnotox/agent-wallclock",
+  "license": "AGPL-3.0-only"
+}

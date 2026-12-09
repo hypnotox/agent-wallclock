@@ -1,0 +1,15 @@
+{
+  "artifactDirectoryPath": "/tmp/wcprobe/home3/.gemini/antigravity-cli/brain/826d5873-e2e2-4a94-9fc6-16bc64ee3ac7",
+  "conversationId": "826d5873-e2e2-4a94-9fc6-16bc64ee3ac7",
+  "cwd": "/tmp/wcprobe/home3/ws",
+  "hookEventName": "PreInvocation",
+  "initialNumSteps": 19,
+  "invocationNum": 0,
+  "lastUserInput": "Quote verbatim the inserted-context element from agent-wallclock that came with this message, or reply none if there is none.",
+  "modelName": "gemini-4-neon-low",
+  "rootConversationId": "826d5873-e2e2-4a94-9fc6-16bc64ee3ac7",
+  "transcriptPath": "/tmp/wcprobe/home3/.gemini/antigravity-cli/brain/826d5873-e2e2-4a94-9fc6-16bc64ee3ac7/.system_generated/logs/transcript_full.jsonl",
+  "workspacePaths": [
+    "/tmp/wcprobe/home3/ws"
+  ]
+}

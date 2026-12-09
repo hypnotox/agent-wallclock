@@ -1,0 +1,6 @@
+{
+  "agent-wallclock": {
+    "PreInvocation": [{ "type": "command", "command": "python3 -I ./wallclock.py", "timeout": 10 }],
+    "Stop": [{ "type": "command", "command": "python3 -I ./wallclock.py", "timeout": 10 }]
+  }
+}

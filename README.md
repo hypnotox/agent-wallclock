@@ -19,11 +19,13 @@ The tag marks each note as agent-wallclock's, so the agent never mistakes it for
 | OpenCode | planned | yes | yes | yes |
 | omp | planned | yes | yes | yes |
 | Codex | planned | built-in `Wall time` | yes | yes |
-| Antigravity CLI | planned | — | built-in | yes |
+| Antigravity CLI | available | — | built-in | yes |
 
 The [annotation contract](docs/topics/annotations.md) defines the format and what each adapter covers.
 
-## Install for Claude Code
+## Install
+
+### Claude Code
 
 At the prompt of a Claude Code session:
 
@@ -38,6 +40,16 @@ claude plugin install agent-wallclock --marketplace hypnotox/agent-wallclock
 ```
 
 Under managed settings or a Team or Enterprise login, Claude Code skips the hooks that time tool calls and background launches for user-installed plugins; only the turn report still works there.
+
+### Antigravity CLI
+
+Needs Python 3. From a shell:
+
+```sh
+agy plugin install https://github.com/hypnotox/agent-wallclock/tree/main/adapters/antigravity
+```
+
+Or from a clone, `agy plugin install <clone>/adapters/antigravity`. Hooks do not run in the Antigravity IDE or desktop app.
 
 ## Development
 
