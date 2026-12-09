@@ -20,12 +20,22 @@ sys.path.insert(0, str(HERE.parent / "hooks"))
 import wallclock  # noqa: E402
 
 FIXTURES = HERE / "fixtures"
+SCRATCH: tempfile.TemporaryDirectory[str]
+
+
+def setUpModule() -> None:
+    global SCRATCH
+    SCRATCH = tempfile.TemporaryDirectory(prefix="wallclock-test-")
+
+
+def tearDownModule() -> None:
+    SCRATCH.cleanup()
 
 
 def load(name: str) -> tuple[dict, Path]:
     """The hook input of a fixture, pointed at a private copy of its rollout."""
     hook_input = json.loads((FIXTURES / f"{name}.input.json").read_text())
-    tmp = Path(tempfile.mkdtemp(prefix="wallclock-test-"))
+    tmp = Path(tempfile.mkdtemp(dir=SCRATCH.name))
     rollout = tmp / "rollout.jsonl"
     shutil.copy(FIXTURES / f"{name}.rollout.jsonl", rollout)
     hook_input["transcript_path"] = str(rollout)
@@ -102,6 +112,25 @@ class TurnReportTest(unittest.TestCase):
             context_of(wallclock.handle(hook_input)),
             '<inserted-context source="agent-wallclock">previous turn: 7.0s; user replied after 3.0s</inserted-context>',
         )
+
+    def test_a_previous_turn_without_an_end_record_gets_no_report(self) -> None:
+        # Two finished turns, then a third starting; the second's task_complete is lost, as after a
+        # crash. Reporting the first turn instead would state a false fact.
+        _, rollout = load("job-done-while-idle")
+        lines = rollout.read_text().splitlines(keepends=True)[:37]
+        third_turn = json.loads(lines[36])["payload"]
+        self.assertEqual(third_turn["type"], "task_started")
+        self.assertEqual(json.loads(lines[34])["payload"]["type"], "task_complete")
+        hook_input = {
+            "hook_event_name": "UserPromptSubmit",
+            "turn_id": third_turn["turn_id"],
+            "transcript_path": str(rollout),
+        }
+        rollout.write_text("".join(lines))
+        self.assertIn("previous turn: 12s", context_of(wallclock.handle(hook_input)))
+        del lines[34]
+        rollout.write_text("".join(lines))
+        self.assertIsNone(wallclock.handle(hook_input))
 
     def test_a_missing_rollout_gives_no_report(self) -> None:
         hook_input, rollout = load("typed-after-turn")
