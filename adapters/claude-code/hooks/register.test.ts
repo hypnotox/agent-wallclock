@@ -9,6 +9,7 @@ const engine = (on: On, messages: unknown[] = []) => {
   on('classic.PostToolUseFailure', () => ({}))
   on('prompt.submit', ($, e) => ({ text: e.text, context: e.context, origin: e.origin }))
   on('turn.complete', () => ({ text: '' }))
+  on('session.state', ($, e) => ({ status: e.status }))
   on('session.messages', () => ({ value: messages }))
 }
 
@@ -16,7 +17,8 @@ const call = (id: string, ms: number, tool = 'Bash', response: Record<string, un
   tool_name: tool, tool_input: {}, tool_response: response, tool_use_id: id, duration_ms: ms,
 })
 const assistant = (...ids: string[]) => ({ role: 'assistant', content: ids.map(id => ({ type: 'tool_use', id, name: 'Bash', input: {} })) })
-const turnDone = (durationMs: number, agentId?: string) => ({ answer: '', durationMs, isAborted: false, turnId: `t${durationMs}`, agentId })
+const turnDone = (durationMs: number, agentId?: string) =>
+  ({ answer: '', durationMs, isAborted: false, turnId: `t${durationMs}`, agentId, reason: 'answer' as const })
 const notification = (taskId: string, toolUseId: string) =>
   `<task-notification>\n<task-id>${taskId}</task-id>\n<tool-use-id>${toolUseId}</tool-use-id>\n<status>completed</status>\n</task-notification>`
 
@@ -42,9 +44,29 @@ test('a typed prompt reports the previous turn and the reply delay', async ($, o
   const clock = mock.clock(on, { now: 1_000_000 })
   expect((await $.prompt.submit({ text: 'first', origin: { kind: 'composer' }, wait: false })).context ?? []).toEqual([])
   await $.turn.complete(turnDone(60_000))
+  await $.session.state({ status: 'idle' })
   await clock.advance(3 * 3_600_000)
   expect((await $.prompt.submit({ text: 'next', origin: { kind: 'composer' }, wait: false })).context)
     .toEqual([note(['previous turn: 1m00s; user replied after 3h00m'])])
+})
+
+test('a prompt held until the turn ended reports that turn without the reply delay', async ($, on) => {
+  engine(on)
+  const clock = mock.clock(on, { now: 1_000_000 })
+  await $.turn.complete(turnDone(7_000))
+  await clock.advance(5)
+  expect((await $.prompt.submit({ text: 'queued', origin: { kind: 'sdk' }, wait: false })).context)
+    .toEqual([note(['previous turn: 7.0s'])])
+})
+
+test('a session that waited on the person counts as having gone idle', async ($, on) => {
+  engine(on)
+  const clock = mock.clock(on, { now: 1_000_000 })
+  await $.turn.complete(turnDone(7_000))
+  await $.session.state({ status: 'waiting', waitingFor: 'input needed' })
+  await clock.advance(4_000)
+  expect((await $.prompt.submit({ text: 'typed', origin: { kind: 'composer' }, wait: false })).context)
+    .toEqual([note(['previous turn: 7.0s; user replied after 4.0s'])])
 })
 
 test('automatic, mid-turn, and subagent prompts', async ($, on) => {

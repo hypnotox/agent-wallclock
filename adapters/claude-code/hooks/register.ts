@@ -38,6 +38,15 @@ export const register: Register = on => {
   // keyed by the id of the call that launched them.
   const launches = new Map<string, number>()
   const finishes = new Map<string, number>()
+  // Set when a main-loop turn ends, cleared once the session leaves `busy`. A prompt that
+  // starts a turn while it is set was held during the turn that just ended (a queued
+  // prompt): its sender wrote it before that turn ended, so it gets no reply delay.
+  let busySinceTurnEnd = false
+
+  on('session.state', async ($, e, next) => {
+    if (e.status !== 'busy') busySinceTurnEnd = false
+    return next(e)
+  })
 
   // A task's notification is queued when the task ends and delivered later: when the
   // session goes idle, or when a running tool returns. The first queue record is the end.
@@ -71,6 +80,7 @@ export const register: Register = on => {
   on('turn.complete', async ($, e, next) => {
     const result = await next(e)
     if (!e.agentId) {
+      busySinceTurnEnd = true
       const endedAt = await $.clock.now()
       await $.state.set(LAST_TURN, { durationMs: e.durationMs, endedAt }, { lasts: 'transcript' })
     }
@@ -83,7 +93,8 @@ export const register: Register = on => {
     // A prompt delivered into a running turn starts no turn, so it gets no report.
     if (e.turnId === undefined) {
       const { value: last } = await $.state.get(LAST_TURN)
-      if (last) entries.push(turnEntry(last.durationMs, PERSON.has(e.origin.kind) ? now - last.endedAt : undefined))
+      const replied = PERSON.has(e.origin.kind) && !busySinceTurnEnd
+      if (last) entries.push(turnEntry(last.durationMs, replied ? now - last.endedAt : undefined))
     }
     if (e.origin.kind === 'task-notification') {
       for (const job of parseTaskNotification(e.text)) {
